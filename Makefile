@@ -5,7 +5,7 @@ VERSION := 1.3.7
 
 LDFLAGS := -ldflags="-X 'github.com/gokins/gokins/comm.Version=${VERSION}' -X 'github.com/gokins/gokins/comm.BuildTime=${BUILD_TIME}' -X 'github.com/gokins/gokins/comm.GitCommit=${GIT_COMMIT}'"
 
-.PHONY: build clean test lint vet docker fmt deps
+.PHONY: build clean test lint vet docker fmt deps govulncheck
 
 # Build the binary
 build:
@@ -40,5 +40,10 @@ deps:
 	go get -u ./...
 	go mod tidy
 
-# Run all checks (vet, lint, test)
-check: vet lint test
+# Run govulncheck for dependency vulnerabilities
+govulncheck:
+	@which govulncheck >/dev/null 2>&1 || go install golang.org/x/vuln/cmd/govulncheck@latest
+	govulncheck ./...
+
+# Run all checks (vet, lint, test, govulncheck)
+check: vet lint test govulncheck
