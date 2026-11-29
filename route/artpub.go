@@ -13,6 +13,7 @@ import (
 	"github.com/gokins/core/utils"
 	"github.com/gokins/gokins/comm"
 	"github.com/gokins/gokins/model"
+	"github.com/gokins/gokins/pkg/bufferpool"
 	"github.com/gokins/gokins/service"
 	"github.com/gokins/gokins/util"
 	"net/http"
@@ -151,7 +152,9 @@ func (ArtPublicController) downFile(c *gin.Context, fls string) {
 	c.Header("Content-Length", fmt.Sprintf("%d", contsz))
 	c.Header("Content-Disposition", fmt.Sprintf(`attachment;filename="%s"`, url.QueryEscape(nms)))
 	c.Status(http.StatusOK)
-	bts := make([]byte, 10240)
+	buf := bufferpool.DefaultPool.Get()
+	defer bufferpool.DefaultPool.Put(buf)
+	bts := *buf
 	for c.Request.Context().Err() == nil {
 		n, err := rdr.Read(bts)
 		if n <= 0 {

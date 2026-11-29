@@ -8,6 +8,7 @@ import (
 	"github.com/gokins/core/common"
 	"github.com/gokins/core/utils"
 	"github.com/gokins/gokins/comm"
+	"github.com/gokins/gokins/pkg/bufferpool"
 	"github.com/gokins/runner/runners"
 	hbtp "github.com/mgr9525/HyperByte-Transfer-Protocol"
 	"github.com/sirupsen/logrus"
@@ -146,7 +147,9 @@ func (HbtpRunner) ReadFile(c *hbtp.Context) {
 	}
 	defer func() { _ = flr.Close() }()
 	_ = c.ResString(hbtp.ResStatusOk, fmt.Sprintf("%d", flsz))
-	bts := make([]byte, 10240)
+	buf := bufferpool.DefaultPool.Get()
+	defer bufferpool.DefaultPool.Put(buf)
+	bts := *buf
 	for comm.Ctx.Err() == nil {
 		n, readErr := flr.Read(bts)
 		if n <= 0 {
@@ -218,7 +221,9 @@ func (HbtpRunner) UploadFile(c *hbtp.Context) {
 	defer func() { _ = flw.Close() }()
 	_ = c.ResString(hbtp.ResStatusOk, "ok")
 
-	bts := make([]byte, 10240)
+	buf := bufferpool.DefaultPool.Get()
+	defer bufferpool.DefaultPool.Put(buf)
+	bts := *buf
 	for comm.Ctx.Err() == nil {
 		n, readErr := c.Conn().Read(bts)
 		if n <= 0 {

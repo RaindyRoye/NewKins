@@ -12,6 +12,7 @@ import (
 	"github.com/gokins/gokins/comm"
 	"github.com/gokins/gokins/engine"
 	"github.com/gokins/gokins/model"
+	"github.com/gokins/gokins/pkg/bufferpool"
 	"github.com/gokins/gokins/service"
 	"github.com/gokins/gokins/util"
 	hbtp "github.com/mgr9525/HyperByte-Transfer-Protocol"
@@ -203,7 +204,9 @@ func (RuntimeController) logs(c *gin.Context, m *hbtp.Map) {
 
 	var lastoff int64
 	ls := make([]*bean.LogOutJsonRes, 0)
-	bts := make([]byte, 1024*5)
+	buf := bufferpool.LogPool.Get()
+	defer bufferpool.LogPool.Put(buf)
+	bts := *buf
 	linebuf := &bytes.Buffer{}
 	for c.Request.Context().Err() == nil {
 		rn, err := fl.Read(bts)
