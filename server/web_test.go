@@ -1,7 +1,10 @@
 package server
 
 import (
+	"archive/zip"
+	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -325,5 +328,187 @@ func TestMidUiHandle_FileFound(t *testing.T) {
 	// Should return 200 from the handler
 	if w.Code != http.StatusOK {
 		t.Errorf("expected status 200, got %d", w.Code)
+	}
+}
+
+// createTestZip builds a base64-encoded zip containing the given files.
+func createTestZip(t *testing.T, files map[string][]byte) string {
+	t.Helper()
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+	for name, content := range files {
+		f, err := zw.Create(name)
+		if err != nil {
+			t.Fatalf("create zip entry %q: %v", name, err)
+		}
+		if _, err := f.Write(content); err != nil {
+			t.Fatalf("write zip entry %q: %v", name, err)
+		}
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatalf("close zip writer: %v", err)
+	}
+	return base64.StdEncoding.EncodeToString(buf.Bytes())
+}
+
+func TestMidUiHandle_ServesHtmlFromZip(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+
+	// Reset the zip reader to ensure clean state
+	rder = nil
+	rderOnce = sync.Once{}
+	rderErr = nil
+
+	origInstalled := comm.Installed
+	origStaticPkg := comm.StaticPkg
+	defer func() {
+		comm.Installed = origInstalled
+		comm.StaticPkg = origStaticPkg
+		rder = nil
+		rderOnce = sync.Once{}
+		rderErr = nil
+	}()
+
+	htmlContent := []byte("<html><body>hello</body></html>")
+	comm.StaticPkg = createTestZip(t, map[string][]byte{
+		"index.html": htmlContent,
+	})
+	comm.Installed = true
+
+	router := gin.New()
+	router.Use(midUiHandle)
+
+	w := httptest.NewRecorder()
+	req, _ := http.NewRequestWithContext(context.Background(), "GET", "/index.html", nil)
+	router.ServeHTTP(w, req)
+
+	if w.Code != http.StatusOK {
+		t.Errorf("expected status 200, got %d", w.Code)
+	}
+	if ct := w.Header().Get("Content-Type"); ct != "text/html" {
+		t.Errorf("Content-Type = %q, want text/html", ct)
+	}
+	if cc := w.Header().Get("Cache-Control"); cc != "no-cache" {
+		t.Errorf("Cache-Control = %q, want no-cache", cc)
+	}
+	if !strings.Contains(w.Body.String(), "hello") {
+		t.Errorf("body should contain 'hello', got %q", w.Body.String())
+	}
+}
+
+func TestMidUiHandle_ServesCssWithCacheHeaders(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+
+	rder = nil
+	rderOnce = sync.Once{}
+	rderErr = nil
+
+	origInstalled := comm.Installed
+	origStaticPkg := comm.StaticPkg
+	defer func() {
+		comm.Installed = origInstalled
+		comm.StaticPkg = origStaticPkg
+		rder = nil
+		rderOnce = sync.Once{}
+		rderErr = nil
+	}()
+
+	cssContent := []byte("body { color: red; }")
+	comm.StaticPkg = createTestZip(t, map[string][]byte{
+		"style.css": cssContent,
+	})
+	comm.Installed = true
+
+	router := gin.New()
+	router.Use(midUiHandle)
+
+	w := httptest.NewRecorder()
+	req, _ := http.NewRequestWithContext(context.Background(), "GET", "/style.css", nil)
+	router.ServeHTTP(w, req)
+
+	if w.Code != http.StatusOK {
+		t.Errorf("expected status 200, got %d", w.Code)
+	}
+	if ct := w.Header().Get("Content-Type"); ct != "text/css" {
+		t.Errorf("Content-Type = %q, want text/css", ct)
+	}
+	// CSS should have aggressive caching
+	if cc := w.Header().Get("Cache-Control"); !strings.Contains(cc, "max-age") {
+		t.Errorf("Cache-Control = %q, should contain max-age", cc)
+	}
+}
+
+func TestMidUiHandle_FallsBackToIndex(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+
+	rder = nil
+	rderOnce = sync.Once{}
+	rderErr = nil
+
+	origInstalled := comm.Installed
+	origStaticPkg := comm.StaticPkg
+	defer func() {
+		comm.Installed = origInstalled
+		comm.StaticPkg = origStaticPkg
+		rder = nil
+		rderOnce = sync.Once{}
+		rderErr = nil
+	}()
+
+	htmlContent := []byte("<html>SPA fallback</html>")
+	comm.StaticPkg = createTestZip(t, map[string][]byte{
+		"index.html": htmlContent,
+	})
+	comm.Installed = true
+
+	router := gin.New()
+	router.Use(midUiHandle)
+
+	// Request a non-existent path — should fall back to index.html
+	w := httptest.NewRecorder()
+	req, _ := http.NewRequestWithContext(context.Background(), "GET", "/nonexistent/route", nil)
+	router.ServeHTTP(w, req)
+
+	if w.Code != http.StatusOK {
+		t.Errorf("expected status 200, got %d", w.Code)
+	}
+	if !strings.Contains(w.Body.String(), "SPA fallback") {
+		t.Errorf("body should contain 'SPA fallback', got %q", w.Body.String())
+	}
+}
+
+func TestMidUiHandle_InstalledUiPrefix(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+
+	rder = nil
+	rderOnce = sync.Once{}
+	rderErr = nil
+
+	origInstalled := comm.Installed
+	origStaticPkg := comm.StaticPkg
+	defer func() {
+		comm.Installed = origInstalled
+		comm.StaticPkg = origStaticPkg
+		rder = nil
+		rderOnce = sync.Once{}
+		rderErr = nil
+	}()
+
+	// No StaticPkg set — getFile will fail
+	comm.StaticPkg = ""
+	comm.Installed = false // not installed, and path starts with /gokinsui/
+
+	router := gin.New()
+	router.Use(midUiHandle)
+
+	// When not installed AND path starts with /gokinsui/, it should NOT redirect to /install
+	// but should fall through to getFile (which will fail) and then redirect to /
+	w := httptest.NewRecorder()
+	req, _ := http.NewRequestWithContext(context.Background(), "GET", "/gokinsui/something", nil)
+	router.ServeHTTP(w, req)
+
+	// Should redirect to "/" because getFile fails
+	if w.Code != http.StatusFound {
+		t.Errorf("expected status 302, got %d", w.Code)
 	}
 }
