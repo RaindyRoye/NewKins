@@ -119,10 +119,16 @@ func CacheGet(key string) ([]byte, error) {
 		err = fmt.Errorf("cache get key %q: %w", key, err)
 	}
 	// Delete expired keys in a separate write transaction (View is read-only).
+	// Capture BCache in a local to avoid a race with concurrent writes to the
+	// global (e.g. during shutdown or test cleanup).
 	if expired {
+		db := BCache
 		go func() {
 			defer util.RecoverLog("CacheGet.expired-cleanup")
-			if err := BCache.Update(func(tx *bolt.Tx) error {
+			if db == nil {
+				return
+			}
+			if err := db.Update(func(tx *bolt.Tx) error {
 				bk := tx.Bucket(mainCacheBucket)
 				if bk == nil {
 					return nil

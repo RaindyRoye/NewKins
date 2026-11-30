@@ -56,34 +56,41 @@ func (c *TimerEngine) run() {
 }
 func (c *TimerEngine) execItem(v *timerExec) {
 	defer util.RecoverLog("TimerEngine.execItem")
-	if time.Since(v.tick) > 0 {
-		now := time.Now()
-		logrus.Debugf("Timer(%s[%d]:%s) tick on:%s", v.tt.Name, v.typ, now.Format(common.TimeFmt), v.tick.Format(common.TimeFmt))
-		switch v.typ {
-		case 0:
-			go func(id string) {
-				defer util.RecoverLog("TimerEngine.delete")
-				c.Delete(id)
-			}(v.tt.Id)
-			time.Sleep(time.Millisecond * 10)
-		case 1:
-			v.tick = now.Add(time.Minute)
-		case 2:
-			v.tick = now.Add(time.Hour)
-		case 3:
-			v.tick = now.Add(time.Hour * 24)
-		case 4:
-			v.tick = now.Add(time.Hour * 24 * 7)
-		case 5:
-			v.tick = now.Add(time.Hour * 24 * 30)
-		}
+	// Lock protects v.tick and v.typ from concurrent access when multiple
+	// goroutines call execItem on the same timerExec (e.g. overlapping runs).
+	// TriggerTimer is called under the lock; in production only one goroutine
+	// calls execItem at a time, so there is no contention.
+	c.tasklk.Lock()
+	defer c.tasklk.Unlock()
+	if time.Since(v.tick) <= 0 {
+		return
+	}
+	now := time.Now()
+	logrus.Debugf("Timer(%s[%d]:%s) tick on:%s", v.tt.Name, v.typ, now.Format(common.TimeFmt), v.tick.Format(common.TimeFmt))
+	switch v.typ {
+	case 0:
+		go func(id string) {
+			defer util.RecoverLog("TimerEngine.delete")
+			c.Delete(id)
+		}(v.tt.Id)
+		time.Sleep(time.Millisecond * 10)
+	case 1:
+		v.tick = now.Add(time.Minute)
+	case 2:
+		v.tick = now.Add(time.Hour)
+	case 3:
+		v.tick = now.Add(time.Hour * 24)
+	case 4:
+		v.tick = now.Add(time.Hour * 24 * 7)
+	case 5:
+		v.tick = now.Add(time.Hour * 24 * 30)
+	}
 
-		rb, err := service.TriggerTimer(comm.Ctx, v.tt)
-		if err != nil {
-			logrus.Errorf("TriggerTimer err:%v", err)
-		} else {
-			Mgr.BuildEgn().Put(rb)
-		}
+	rb, err := service.TriggerTimer(comm.Ctx, v.tt)
+	if err != nil {
+		logrus.Errorf("TriggerTimer err:%v", err)
+	} else {
+		Mgr.BuildEgn().Put(rb)
 	}
 }
 
