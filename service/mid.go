@@ -11,9 +11,15 @@ const LgUserKey = "lguser"
 
 func MidUserCheck(c *gin.Context) {
 	usr, ok := CurrUserCache(c)
-	if !ok || (!IsAdmin(usr) && usr.Active != 1) {
+	if !ok || usr == nil {
 		c.String(http.StatusForbidden, "Not Auth")
 		c.Abort()
+		return
+	}
+	if !IsAdmin(usr) && usr.Active != 1 {
+		c.String(http.StatusForbidden, "Not Auth")
+		c.Abort()
+		return
 	}
 	c.Set(LgUserKey, usr)
 	c.Next()
