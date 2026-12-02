@@ -165,7 +165,7 @@ func (c *BuildTask) updateStepCmd(cmd *cmdSync) {
 		cols = append(cols, "started")
 	default:
 		cmde.Finished = cmd.finished
-		cols = append(cols, "finished")
+		cols = append(cols, "finished", "code")
 	}
 	_, err := comm.Db.Context(ctx).Cols(cols...).Where("id=?", cmd.cmd.Id).Update(cmde)
 	if err != nil {
