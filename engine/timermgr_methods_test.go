@@ -23,9 +23,9 @@ func TestTimerEngine_Delete(t *testing.T) {
 		Enabled: 1,
 	}
 	te.tasks["trigger1"] = &timerExec{
-		tt:  tmr,
-		typ: 1,
-		tms: time.Now(),
+		tt:   tmr,
+		typ:  1,
+		tms:  time.Now(),
 		tick: time.Now().Add(time.Hour),
 	}
 
@@ -415,11 +415,11 @@ func TestTimerExec_TimingCalculations(t *testing.T) {
 	now := time.Now()
 
 	tests := []struct {
-		name          string
-		timerType     int64
-		baseTime      time.Time
-		expectAfter   time.Time
-		expectBefore  time.Time
+		name         string
+		timerType    int64
+		baseTime     time.Time
+		expectAfter  time.Time
+		expectBefore time.Time
 	}{
 		{
 			name:         "minute timer",

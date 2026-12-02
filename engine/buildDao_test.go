@@ -40,7 +40,7 @@ func setupBuildDaoTestDB(t *testing.T) *xorm.Engine {
 	comm.Ctx = ctx
 	t.Cleanup(func() {
 		cancel()
-		eng.Close()
+		_ = eng.Close()
 		comm.Db = nil
 	})
 
@@ -53,10 +53,10 @@ func TestBuildTask_UpdateBuild_RunningStatus(t *testing.T) {
 
 	// Insert a test build
 	build := &model.TBuild{
-		Id:        "build-1",
-		Status:    common.BuildStatusPending,
-		Created:   time.Now(),
-		Updated:   time.Now(),
+		Id:      "build-1",
+		Status:  common.BuildStatusPending,
+		Created: time.Now(),
+		Updated: time.Now(),
 	}
 	_, err := eng.Insert(build)
 	if err != nil {
@@ -105,10 +105,10 @@ func TestBuildTask_UpdateBuild_EndedStatus(t *testing.T) {
 
 	// Insert test build
 	build := &model.TBuild{
-		Id:        "build-2",
-		Status:    common.BuildStatusRunning,
-		Created:   time.Now(),
-		Updated:   time.Now(),
+		Id:      "build-2",
+		Status:  common.BuildStatusRunning,
+		Created: time.Now(),
+		Updated: time.Now(),
 	}
 	_, err := eng.Insert(build)
 	if err != nil {
@@ -160,7 +160,7 @@ func TestBuildTask_UpdateBuild_EndedStatus(t *testing.T) {
 		jobs:   make(map[string]*jobSync),
 	}
 
-	// Update build with ended status (cancelled)
+	// Update build with ended status (canceled)
 	rtBuild := &runtime.Build{
 		Id:       "build-2",
 		Status:   common.BuildStatusCancel,
@@ -492,10 +492,10 @@ func TestBuildTask_UpdateStepCmd_RunningStatus(t *testing.T) {
 	// Create cmdSync with running status
 	now := time.Now()
 	cmd := &cmdSync{
-		RWMutex:  sync.RWMutex{},
-		cmd:      &runners.CmdContent{Id: "cmd-6"},
-		status:   common.BuildStatusRunning,
-		started:  now,
+		RWMutex: sync.RWMutex{},
+		cmd:     &runners.CmdContent{Id: "cmd-6"},
+		status:  common.BuildStatusRunning,
+		started: now,
 	}
 
 	bt.updateStepCmd(cmd)
