@@ -20,6 +20,26 @@ import (
 	"github.com/sirupsen/logrus"
 )
 
+// saveTriggerRun persists a trigger run record to the database.
+// It is called via defer to ensure the record is created regardless of success or failure.
+func saveTriggerRun(ctx context.Context, tid, pipeVersionId, infos string, err error) {
+	ttr := &model.TTriggerRun{
+		Id:            utils.NewXid(),
+		Tid:           tid,
+		PipeVersionId: pipeVersionId,
+		Created:       time.Now(),
+	}
+	if err != nil {
+		ttr.Error = err.Error()
+	}
+	if infos != "" {
+		ttr.Infos = infos
+	}
+	if _, dbErr := comm.Db.Context(ctx).InsertOne(ttr); dbErr != nil {
+		logrus.Errorf("saveTriggerRun: failed to save trigger run (tid=%s): %v", tid, dbErr)
+	}
+}
+
 // TriggerHook processes a webhook trigger using the request's context.
 // Prefer TriggerHookCtx when a request context is available explicitly.
 func TriggerHook(tt *model.TTrigger, req *http.Request) (rb *runtime.Build, err error) {
@@ -33,21 +53,7 @@ func TriggerHookCtx(ctx context.Context, tt *model.TTrigger, req *http.Request) 
 	tvpId := ""
 	infos := "{}"
 	defer func() {
-		ttr := &model.TTriggerRun{
-			Id:            utils.NewXid(),
-			Tid:           tt.Id,
-			PipeVersionId: tvpId,
-			Created:       time.Now(),
-		}
-		if err != nil {
-			ttr.Error = err.Error()
-		}
-		if infos != "" {
-			ttr.Infos = infos
-		}
-		if _, err := comm.Db.Context(ctx).InsertOne(ttr); err != nil {
-			logrus.Errorf("TriggerHookCtx: failed to save trigger run: %v", err)
-		}
+		saveTriggerRun(ctx, tt.Id, tvpId, infos, err)
 	}()
 	if tt.Params == "" {
 		return nil, ErrTriggerNoParams
@@ -118,19 +124,7 @@ func TriggerHookCtx(ctx context.Context, tt *model.TTrigger, req *http.Request) 
 func TriggerWeb(ctx context.Context, tt *model.TTrigger, secret string) (rb *runtime.Build, err error) {
 	tvpId := ""
 	defer func() {
-		ttr := &model.TTriggerRun{
-			Id:            utils.NewXid(),
-			Tid:           tt.Id,
-			PipeVersionId: tvpId,
-			Infos:         "{}",
-			Created:       time.Now(),
-		}
-		if err != nil {
-			ttr.Error = err.Error()
-		}
-		if _, err := comm.Db.Context(ctx).InsertOne(ttr); err != nil {
-			logrus.Errorf("TriggerWeb: failed to save trigger run: %v", err)
-		}
+		saveTriggerRun(ctx, tt.Id, tvpId, "{}", err)
 	}()
 	if tt.Params == "" {
 		return nil, ErrTriggerNoParams
@@ -163,19 +157,9 @@ func TriggerWeb(ctx context.Context, tt *model.TTrigger, secret string) (rb *run
 	return rb, nil
 }
 func TriggerTimer(ctx context.Context, tt *model.TTrigger) (rb *runtime.Build, err error) {
-	ttr := &model.TTriggerRun{
-		Id:      utils.NewXid(),
-		Tid:     tt.Id,
-		Created: time.Now(),
-		Infos:   "{}",
-	}
+	tvpId := ""
 	defer func() {
-		if err != nil {
-			ttr.Error = err.Error()
-		}
-		if _, err := comm.Db.Context(ctx).InsertOne(ttr); err != nil {
-			logrus.Errorf("TriggerTimer: failed to save trigger run: %v", err)
-		}
+		saveTriggerRun(ctx, tt.Id, tvpId, "{}", err)
 	}()
 	err = TriggerPermCtx(ctx, tt)
 	if err != nil {
@@ -185,7 +169,7 @@ func TriggerTimer(ctx context.Context, tt *model.TTrigger) (rb *runtime.Build, e
 	if err != nil {
 		return nil, fmt.Errorf("run pipeline (trigger=%s, pipeline=%s): %w", tt.Id, tt.PipelineId, err)
 	}
-	ttr.PipeVersionId = tvp.Id
+	tvpId = tvp.Id
 	return rb, nil
 }
 

@@ -232,64 +232,35 @@ func NewOrgPermCtx(ctx context.Context, lgusr *model.TUser, orgId string) *OrgPe
 	return c
 }
 func (c *OrgPerm) IsAdmin() bool {
-	if c.lgusr != nil && IsAdmin(c.lgusr) {
-		return true
-	}
-	return false
+	return c.lgusr != nil && IsAdmin(c.lgusr)
 }
+
 func (c *OrgPerm) IsOrgOwner() bool {
-	if c.org != nil && c.lgusr != nil && c.org.Uid == c.lgusr.Id {
-		return true
-	}
-	return false
+	return c.org != nil && c.lgusr != nil && c.org.Uid == c.lgusr.Id
 }
+
 func (c *OrgPerm) IsOrgPublic() bool {
-	if c.org != nil && c.org.Public == 1 {
-		return true
-	}
-	return false
+	return c.org != nil && c.org.Public == 1
 }
+
 func (c *OrgPerm) IsOrgAdmin() bool {
-	if c.IsAdmin() || c.IsOrgOwner() {
-		return true
-	}
-	if c.usrOrg != nil && c.usrOrg.PermAdm == 1 {
-		return true
-	}
-	return false
+	return c.IsAdmin() || c.IsOrgOwner() || (c.usrOrg != nil && c.usrOrg.PermAdm == 1)
 }
+
 func (c *OrgPerm) CanRead() bool {
-	if c.IsOrgPublic() || c.IsOrgAdmin() {
-		return true
-	}
-	return c.usrOrg != nil
+	return c.IsOrgPublic() || c.IsOrgAdmin() || c.usrOrg != nil
 }
+
 func (c *OrgPerm) CanWrite() bool {
-	if c.IsOrgAdmin() {
-		return true
-	}
-	if c.usrOrg != nil && c.usrOrg.PermRw == 1 {
-		return true
-	}
-	return false
+	return c.IsOrgAdmin() || (c.usrOrg != nil && c.usrOrg.PermRw == 1)
 }
+
 func (c *OrgPerm) CanDownload() bool {
-	if c.IsOrgAdmin() {
-		return true
-	}
-	if c.usrOrg != nil && c.usrOrg.PermDown == 1 {
-		return true
-	}
-	return false
+	return c.IsOrgAdmin() || (c.usrOrg != nil && c.usrOrg.PermDown == 1)
 }
+
 func (c *OrgPerm) CanExec() bool {
-	if c.IsOrgAdmin() {
-		return true
-	}
-	if c.usrOrg != nil && c.usrOrg.PermExec == 1 {
-		return true
-	}
-	return false
+	return c.IsOrgAdmin() || (c.usrOrg != nil && c.usrOrg.PermExec == 1)
 }
 
 // LgUser maybe null
@@ -361,16 +332,11 @@ where org.deleted!=1 or org.public=1
 	return c
 }
 func (c *PipePerm) IsAdmin() bool {
-	if c.lgusr != nil && IsAdmin(c.lgusr) {
-		return true
-	}
-	return false
+	return c.lgusr != nil && IsAdmin(c.lgusr)
 }
+
 func (c *PipePerm) IsPipeOwner() bool {
-	if c.pipe != nil && c.lgusr != nil && c.pipe.Uid == c.lgusr.Id {
-		return true
-	}
-	return false
+	return c.pipe != nil && c.lgusr != nil && c.pipe.Uid == c.lgusr.Id
 }
 func (c *PipePerm) CanRead() bool {
 	if c.IsAdmin() || c.IsPipeOwner() {
