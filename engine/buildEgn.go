@@ -77,6 +77,11 @@ func (c *BuildEngine) Stop() {
 	}
 }
 func (c *BuildEngine) init() {
+	if comm.Db == nil {
+		logrus.Errorf("BuildEngine.init: %v", ErrDbNil)
+		return
+	}
+
 	cont := "server restart"
 
 	// Use a single transaction for all updates to ensure atomicity
