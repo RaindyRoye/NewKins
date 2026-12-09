@@ -35,7 +35,13 @@ func initDb() error {
 	if err != nil {
 		return fmt.Errorf("database migration: %w", err)
 	}
-	db, err := xorm.NewEngine(dvs, comm.Cfg.Datasource.Url)
+	// xorm expects "sqlite3" for the mattn/go-sqlite3 driver, but the config
+	// uses the user-friendly name "sqlite". Map accordingly.
+	xormDriver := dvs
+	if xormDriver == comm.DatasourceDriverSQLite {
+		xormDriver = "sqlite3"
+	}
+	db, err := xorm.NewEngine(xormDriver, comm.Cfg.Datasource.Url)
 	if err != nil {
 		return fmt.Errorf("open database (%s): %w", dvs, err)
 	}
