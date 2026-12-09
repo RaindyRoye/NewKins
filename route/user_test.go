@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/gokins/core/utils"
 	"github.com/gokins/gokins/comm"
 	"github.com/gokins/gokins/model"
 	"github.com/gokins/gokins/service"
@@ -356,5 +357,347 @@ func TestUserController_upinfo_Success(t *testing.T) {
 	}
 	if updated.Nick != "New Nick" {
 		t.Errorf("user nick = %q, want %q", updated.Nick, "New Nick")
+	}
+}
+
+// ===== new =====
+
+func TestUserController_new_MissingParams(t *testing.T) {
+	setupUserTestDB(t)
+	adminUser := &model.TUser{Id: "admin", Name: "admin", Active: 1}
+
+	tests := []struct {
+		name string
+		m    *hbtp.Map
+	}{
+		{"empty name", &hbtp.Map{"name": "", "nick": "Nick", "pass": "pass"}},
+		{"empty nick", &hbtp.Map{"name": "name", "nick": "", "pass": "pass"}},
+		{"empty pass", &hbtp.Map{"name": "name", "nick": "Nick", "pass": ""}},
+		{"all empty", &hbtp.Map{"name": "", "nick": "", "pass": ""}},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			c, w := makeGinContext(t, tt.m, adminUser)
+			ctrl := UserController{}
+			ctrl.new(c, tt.m)
+
+			if w.Code != http.StatusBadRequest {
+				t.Errorf("status = %d, want %d, body: %s", w.Code, http.StatusBadRequest, w.Body.String())
+			}
+		})
+	}
+}
+
+func TestUserController_new_DuplicateUser(t *testing.T) {
+	setupUserTestDB(t)
+	adminUser := &model.TUser{Id: "admin", Name: "admin", Active: 1}
+	createUserForTest(t, "existinguser", "Existing", "hash", 1)
+
+	m := &hbtp.Map{}
+	m.Set("name", "existinguser")
+	m.Set("nick", "New Nick")
+	m.Set("pass", "newpass")
+
+	c, w := makeGinContext(t, m, adminUser)
+	ctrl := UserController{}
+	ctrl.new(c, m)
+
+	if w.Code != http.StatusConflict {
+		t.Errorf("status = %d, want %d (duplicate user)", w.Code, http.StatusConflict)
+	}
+}
+
+func TestUserController_new_NoPermission(t *testing.T) {
+	setupUserTestDB(t)
+	user := createUserForTest(t, "noperm", "NoPerm", "hash", 1)
+	// Create user_info with perm_user=0
+	ui := &model.TUserInfo{Id: user.Id, PermUser: 0}
+	if _, err := comm.Db.InsertOne(ui); err != nil {
+		t.Fatalf("insert user info: %v", err)
+	}
+
+	m := &hbtp.Map{}
+	m.Set("name", "newuser")
+	m.Set("nick", "New User")
+	m.Set("pass", "pass123")
+
+	c, w := makeGinContext(t, m, user)
+	ctrl := UserController{}
+	ctrl.new(c, m)
+
+	if w.Code != http.StatusMethodNotAllowed {
+		t.Errorf("status = %d, want %d (no permission)", w.Code, http.StatusMethodNotAllowed)
+	}
+}
+
+func TestUserController_new_Success_Admin(t *testing.T) {
+	setupUserTestDB(t)
+	adminUser := &model.TUser{Id: "admin", Name: "admin", Active: 1}
+
+	m := &hbtp.Map{}
+	m.Set("name", "newadminuser")
+	m.Set("nick", "New Admin User")
+	m.Set("pass", "securepass")
+
+	c, w := makeGinContext(t, m, adminUser)
+	ctrl := UserController{}
+	ctrl.new(c, m)
+
+	if w.Code != http.StatusOK {
+		t.Fatalf("status = %d, want %d, body: %s", w.Code, http.StatusOK, w.Body.String())
+	}
+
+	// Verify user was created
+	usr := &model.TUser{}
+	ok, err := comm.Db.Where("name=?", "newadminuser").Get(usr)
+	if err != nil {
+		t.Fatalf("query new user: %v", err)
+	}
+	if !ok {
+		t.Fatal("new user not found")
+	}
+	if usr.Nick != "New Admin User" {
+		t.Errorf("nick = %q, want %q", usr.Nick, "New Admin User")
+	}
+	if usr.Active != 1 {
+		t.Errorf("active = %d, want 1", usr.Active)
+	}
+}
+
+func TestUserController_new_Success_WithPermission(t *testing.T) {
+	setupUserTestDB(t)
+	user := createUserForTest(t, "hasperm", "HasPerm", "hash", 1)
+	ui := &model.TUserInfo{Id: user.Id, PermUser: 1}
+	if _, err := comm.Db.InsertOne(ui); err != nil {
+		t.Fatalf("insert user info: %v", err)
+	}
+
+	m := &hbtp.Map{}
+	m.Set("name", "createdbyperm")
+	m.Set("nick", "Created By Perm User")
+	m.Set("pass", "pass123")
+
+	c, w := makeGinContext(t, m, user)
+	ctrl := UserController{}
+	ctrl.new(c, m)
+
+	if w.Code != http.StatusOK {
+		t.Fatalf("status = %d, want %d, body: %s", w.Code, http.StatusOK, w.Body.String())
+	}
+}
+
+// ===== upass =====
+
+func TestUserController_upass_MissingAllParams(t *testing.T) {
+	setupUserTestDB(t)
+	adminUser := &model.TUser{Id: "admin", Name: "admin", Active: 1}
+
+	tests := []struct {
+		name string
+		m    *hbtp.Map
+	}{
+		{"empty id", &hbtp.Map{"id": "", "pass": "newpass"}},
+		{"empty pass", &hbtp.Map{"id": "someid", "pass": ""}},
+		{"both empty", &hbtp.Map{"id": "", "pass": ""}},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			c, w := makeGinContext(t, tt.m, adminUser)
+			ctrl := UserController{}
+			ctrl.upass(c, tt.m)
+
+			if w.Code != http.StatusBadRequest {
+				t.Errorf("status = %d, want %d, body: %s", w.Code, http.StatusBadRequest, w.Body.String())
+			}
+		})
+	}
+}
+
+func TestUserController_upass_UserNotFound(t *testing.T) {
+	setupUserTestDB(t)
+	adminUser := &model.TUser{Id: "admin", Name: "admin", Active: 1}
+
+	m := &hbtp.Map{}
+	m.Set("id", "nonexistent-user")
+	m.Set("pass", "newpass123")
+
+	c, w := makeGinContext(t, m, adminUser)
+	ctrl := UserController{}
+	ctrl.upass(c, m)
+
+	if w.Code != http.StatusNotFound {
+		t.Errorf("status = %d, want %d (user not found)", w.Code, http.StatusNotFound)
+	}
+}
+
+func TestUserController_upass_NotUpPass_NonAdmin(t *testing.T) {
+	setupUserTestDB(t)
+	user := createUserForTest(t, "regularuser", "Regular", "hash", 1)
+
+	// Set NotUpPass flag
+	oldNotUpPass := comm.NotUpPass
+	comm.NotUpPass = true
+	t.Cleanup(func() { comm.NotUpPass = oldNotUpPass })
+
+	m := &hbtp.Map{}
+	m.Set("id", user.Id)
+	m.Set("pass", "newpass")
+	m.Set("olds", "")
+
+	c, w := makeGinContext(t, m, user)
+	ctrl := UserController{}
+	ctrl.upass(c, m)
+
+	if w.Code != http.StatusForbidden {
+		t.Errorf("status = %d, want %d (NotUpPass prevents change)", w.Code, http.StatusForbidden)
+	}
+}
+
+func TestUserController_upass_SelfChange_MissingOldPassword(t *testing.T) {
+	setupUserTestDB(t)
+	user := createUserForTest(t, "selfuser", "Self", "oldpasshash", 1)
+
+	m := &hbtp.Map{}
+	m.Set("id", user.Id)
+	m.Set("pass", "newpass")
+	m.Set("olds", "") // Missing old password
+
+	c, w := makeGinContext(t, m, user)
+	ctrl := UserController{}
+	ctrl.upass(c, m)
+
+	if w.Code != http.StatusBadRequest {
+		t.Errorf("status = %d, want %d (missing old password)", w.Code, http.StatusBadRequest)
+	}
+}
+
+func TestUserController_upass_SelfChange_WrongOldPassword(t *testing.T) {
+	setupUserTestDB(t)
+	// Create user with known password hash
+	plainPass := "correctpassword"
+	passHash := utils.Md5String(plainPass)
+	user := &model.TUser{
+		Id:        generateTestID(),
+		Name:      "wrongold",
+		Nick:      "Wrong Old",
+		Pass:      passHash,
+		Active:    1,
+		Created:   time.Now(),
+		LoginTime: time.Now(),
+	}
+	if _, err := comm.Db.InsertOne(user); err != nil {
+		t.Fatalf("create user: %v", err)
+	}
+
+	m := &hbtp.Map{}
+	m.Set("id", user.Id)
+	m.Set("pass", "newpass")
+	m.Set("olds", "wrongpassword") // Wrong old password
+
+	c, w := makeGinContext(t, m, user)
+	ctrl := UserController{}
+	ctrl.upass(c, m)
+
+	if w.Code != http.StatusUnauthorized {
+		t.Errorf("status = %d, want %d (wrong old password)", w.Code, http.StatusUnauthorized)
+	}
+}
+
+func TestUserController_upass_SelfChange_Success(t *testing.T) {
+	setupUserTestDB(t)
+	plainPass := "myoldpass"
+	passHash := utils.Md5String(plainPass)
+	user := &model.TUser{
+		Id:        generateTestID(),
+		Name:      "selfsuccess",
+		Nick:      "Self Success",
+		Pass:      passHash,
+		Active:    1,
+		Created:   time.Now(),
+		LoginTime: time.Now(),
+	}
+	if _, err := comm.Db.InsertOne(user); err != nil {
+		t.Fatalf("create user: %v", err)
+	}
+
+	m := &hbtp.Map{}
+	m.Set("id", user.Id)
+	m.Set("pass", "mynewpass")
+	m.Set("olds", plainPass) // Correct old password
+
+	c, w := makeGinContext(t, m, user)
+	ctrl := UserController{}
+	ctrl.upass(c, m)
+
+	if w.Code != http.StatusOK {
+		t.Fatalf("status = %d, want %d, body: %s", w.Code, http.StatusOK, w.Body.String())
+	}
+
+	// Verify password was changed
+	updated := &model.TUser{}
+	ok, err := comm.Db.Where("id=?", user.Id).Get(updated)
+	if err != nil {
+		t.Fatalf("query updated user: %v", err)
+	}
+	if !ok {
+		t.Fatal("user not found after update")
+	}
+	expectedHash := utils.Md5String("mynewpass")
+	if updated.Pass != expectedHash {
+		t.Errorf("password hash = %q, want %q", updated.Pass, expectedHash)
+	}
+}
+
+func TestUserController_upass_AdminChange_Success(t *testing.T) {
+	setupUserTestDB(t)
+	targetUser := createUserForTest(t, "targetuser", "Target", "oldhash", 1)
+	adminUser := &model.TUser{Id: "admin", Name: "admin", Active: 1}
+
+	m := &hbtp.Map{}
+	m.Set("id", targetUser.Id)
+	m.Set("pass", "adminsetpass")
+	m.Set("olds", "") // Admin doesn't need old password
+
+	c, w := makeGinContext(t, m, adminUser)
+	ctrl := UserController{}
+	ctrl.upass(c, m)
+
+	if w.Code != http.StatusOK {
+		t.Fatalf("status = %d, want %d, body: %s", w.Code, http.StatusOK, w.Body.String())
+	}
+
+	// Verify password was changed
+	updated := &model.TUser{}
+	ok, err := comm.Db.Where("id=?", targetUser.Id).Get(updated)
+	if err != nil {
+		t.Fatalf("query updated user: %v", err)
+	}
+	if !ok {
+		t.Fatal("user not found after update")
+	}
+	expectedHash := utils.Md5String("adminsetpass")
+	if updated.Pass != expectedHash {
+		t.Errorf("password hash = %q, want %q", updated.Pass, expectedHash)
+	}
+}
+
+func TestUserController_upass_NonAdminChangeOtherUser(t *testing.T) {
+	setupUserTestDB(t)
+	otherUser := createUserForTest(t, "otheruser", "Other", "hash", 1)
+	regularUser := createUserForTest(t, "regular", "Regular", "hash", 1)
+
+	m := &hbtp.Map{}
+	m.Set("id", otherUser.Id)
+	m.Set("pass", "hackedpass")
+	m.Set("olds", "")
+
+	c, w := makeGinContext(t, m, regularUser)
+	ctrl := UserController{}
+	ctrl.upass(c, m)
+
+	if w.Code != http.StatusMethodNotAllowed {
+		t.Errorf("status = %d, want %d (non-admin can't change other user)", w.Code, http.StatusMethodNotAllowed)
 	}
 }
