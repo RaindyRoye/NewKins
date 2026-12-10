@@ -163,6 +163,9 @@ func TriggerWeb(ctx context.Context, tt *model.TTrigger, secret string) (rb *run
 	return rb, nil
 }
 func TriggerTimer(ctx context.Context, tt *model.TTrigger) (rb *runtime.Build, err error) {
+	if tt == nil {
+		return nil, fmt.Errorf("trigger is nil: %w", ErrPipelineNotFound)
+	}
 	ttr := &model.TTriggerRun{
 		Id:      utils.NewXid(),
 		Tid:     tt.Id,
