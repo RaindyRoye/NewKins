@@ -2,6 +2,7 @@ package engine
 
 import (
 	"container/list"
+	"context"
 	"sync"
 	"time"
 
@@ -79,6 +80,19 @@ func (c *BuildEngine) Stop() {
 func (c *BuildEngine) init() {
 	cont := "server restart"
 
+	// Guard against nil database during initialization.
+	if comm.Db == nil {
+		logrus.Warn("BuildEngine init: comm.Db is nil, skipping startup cleanup")
+		return
+	}
+
+	// Use the application context so that startup cleanup is cancellable
+	// if the app is shutting down during initialization.
+	ctx := comm.Ctx
+	if ctx == nil {
+		ctx = context.Background()
+	}
+
 	// Use a single transaction for all updates to ensure atomicity
 	// and reduce database round trips. If any update fails, the transaction
 	// is rolled back and logged, but the engine continues starting up.
@@ -90,7 +104,7 @@ func (c *BuildEngine) init() {
 	}
 
 	// Cancel pending builds
-	if _, err := session.Exec(
+	if _, err := session.Context(ctx).Exec(
 		"UPDATE `t_build` SET `status`=?, `error`=? WHERE `status`!=? AND `status`!=? AND `status`!=?",
 		common.BuildStatusCancel, cont, common.BuildStatusOk, common.BuildStatusError, common.BuildStatusCancel,
 	); err != nil {
@@ -100,7 +114,7 @@ func (c *BuildEngine) init() {
 	}
 
 	// Cancel pending stages
-	if _, err := session.Exec(
+	if _, err := session.Context(ctx).Exec(
 		"UPDATE `t_stage` SET `status`=?, `error`=? WHERE `status`!=? AND `status`!=? AND `status`!=?",
 		common.BuildStatusCancel, cont, common.BuildStatusOk, common.BuildStatusError, common.BuildStatusCancel,
 	); err != nil {
@@ -110,7 +124,7 @@ func (c *BuildEngine) init() {
 	}
 
 	// Cancel pending steps
-	if _, err := session.Exec(
+	if _, err := session.Context(ctx).Exec(
 		"UPDATE `t_step` SET `status`=?, `error`=? WHERE `status`!=? AND `status`!=? AND `status`!=?",
 		common.BuildStatusCancel, cont, common.BuildStatusOk, common.BuildStatusError, common.BuildStatusCancel,
 	); err != nil {
@@ -120,7 +134,7 @@ func (c *BuildEngine) init() {
 	}
 
 	// Cancel pending command lines
-	if _, err := session.Exec(
+	if _, err := session.Context(ctx).Exec(
 		"UPDATE `t_cmd_line` SET `status`=? WHERE `status`!=? AND `status`!=? AND `status`!=?",
 		common.BuildStatusCancel, common.BuildStatusOk, common.BuildStatusError, common.BuildStatusCancel,
 	); err != nil {
