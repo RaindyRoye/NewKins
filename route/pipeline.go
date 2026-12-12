@@ -451,6 +451,14 @@ func (PipelineController) copy(c *gin.Context, m *hbtp.Map) {
 			return
 		}
 	}
+	// Use transaction to ensure atomicity when copying pipeline and its config
+	session := comm.Db.NewSession()
+	defer func() { _ = session.Close() }()
+	if err := session.Begin(); err != nil {
+		util.RespInternalErr(c, "begin transaction", err)
+		return
+	}
+
 	pipe := &model.TPipeline{
 		Id:           utils.NewXid(),
 		Uid:          lgusr.Id,
@@ -458,16 +466,16 @@ func (PipelineController) copy(c *gin.Context, m *hbtp.Map) {
 		DisplayName:  perm.Pipeline().DisplayName,
 		PipelineType: perm.Pipeline().PipelineType,
 	}
-	_, err := comm.Db.Context(ctx).InsertOne(pipe)
-	if err != nil {
-		util.RespInternalErr(c, "db operation", err)
+	if _, err := session.InsertOne(pipe); err != nil {
+		_ = session.Rollback()
+		util.RespInternalErr(c, "insert pipeline copy", err)
 		return
 	}
 
 	tpc := &model.TPipelineConf{}
-	_, err = comm.Db.Context(ctx).Where("pipeline_id=?", perm.Pipeline().Id).Get(tpc)
-	if err != nil {
-		util.RespInternalErr(c, "db operation", err)
+	if _, err := session.Where("pipeline_id=?", perm.Pipeline().Id).Get(tpc); err != nil {
+		_ = session.Rollback()
+		util.RespInternalErr(c, "query source pipeline conf", err)
 		return
 	}
 	ne := &model.TPipelineConf{
@@ -477,9 +485,14 @@ func (PipelineController) copy(c *gin.Context, m *hbtp.Map) {
 		YmlContent:  tpc.YmlContent,
 		Username:    tpc.Username,
 	}
-	_, err = comm.Db.Context(ctx).InsertOne(ne)
-	if err != nil {
-		util.RespInternalErr(c, "db operation", err)
+	if _, err := session.InsertOne(ne); err != nil {
+		_ = session.Rollback()
+		util.RespInternalErr(c, "insert pipeline conf copy", err)
+		return
+	}
+
+	if err := session.Commit(); err != nil {
+		util.RespInternalErr(c, "commit transaction", err)
 		return
 	}
 	c.JSON(http.StatusOK, pipe)

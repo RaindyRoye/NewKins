@@ -146,7 +146,7 @@ func (UserController) upinfo(c *gin.Context, m *hbtp.Map) {
 	}
 	uinfo, isup := service.GetUserInfoCtx(ctx, usr.Id)
 	usr.Nick = nick
-	
+
 	// Use transaction to ensure atomicity of multi-table updates
 	session := comm.Db.NewSession()
 	defer func() { _ = session.Close() }()
@@ -154,7 +154,7 @@ func (UserController) upinfo(c *gin.Context, m *hbtp.Map) {
 		util.RespInternalErr(c, "begin transaction", err)
 		return
 	}
-	
+
 	if _, err := session.Cols("nick").Where("id=?", usr.Id).Update(usr); err != nil {
 		_ = session.Rollback()
 		util.RespInternalErr(c, "update user nick", err)
@@ -178,12 +178,12 @@ func (UserController) upinfo(c *gin.Context, m *hbtp.Map) {
 			return
 		}
 	}
-	
+
 	if err := session.Commit(); err != nil {
 		util.RespInternalErr(c, "commit transaction", err)
 		return
 	}
-	
+
 	service.ClearUserCache(usr.Id)
 	c.String(http.StatusOK, usr.Id)
 }
