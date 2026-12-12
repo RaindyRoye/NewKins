@@ -161,22 +161,36 @@ func (PipelineController) save(c *gin.Context, m *hbtp.Map) {
 		Name:        name,
 		DisplayName: displayName,
 	}
-	_, err = comm.Db.Context(ctx).Cols("name,display_name").Where("id = ?", pipelineId).Update(pipeline)
-	if err != nil {
-		util.RespInternalErr(c, "db operation", err)
+	session := comm.Db.NewSession()
+	defer func() { _ = session.Close() }()
+	if err := session.Begin(); err != nil {
+		util.RespInternalErr(c, "begin transaction", err)
 		return
 	}
+
+	if _, err = session.Cols("name", "display_name").Where("id = ?", pipelineId).Update(pipeline); err != nil {
+		_ = session.Rollback()
+		util.RespInternalErr(c, "update pipeline", err)
+		return
+	}
+
 	tpc := &model.TPipelineConf{
 		YmlContent:  content,
 		Url:         ul,
 		Username:    username,
 		AccessToken: accessToken,
 	}
-	_, err = comm.Db.Context(ctx).Cols("yml_content,url,username,access_token").Where("pipeline_id = ?", pipelineId).Update(tpc)
-	if err != nil {
-		util.RespInternalErr(c, "db operation", err)
+	if _, err = session.Cols("yml_content", "url", "username", "access_token").Where("pipeline_id = ?", pipelineId).Update(tpc); err != nil {
+		_ = session.Rollback()
+		util.RespInternalErr(c, "update pipeline conf", err)
 		return
 	}
+
+	if err := session.Commit(); err != nil {
+		util.RespInternalErr(c, "commit transaction", err)
+		return
+	}
+
 	c.String(http.StatusOK, "ok")
 }
 func (PipelineController) delete(c *gin.Context, m *hbtp.Map) {

@@ -146,8 +146,17 @@ func (UserController) upinfo(c *gin.Context, m *hbtp.Map) {
 	}
 	uinfo, isup := service.GetUserInfoCtx(ctx, usr.Id)
 	usr.Nick = nick
-	_, err := comm.Db.Context(ctx).Cols("nick").Where("id=?", usr.Id).Update(usr)
-	if err != nil {
+	
+	// Use transaction to ensure atomicity of multi-table updates
+	session := comm.Db.NewSession()
+	defer func() { _ = session.Close() }()
+	if err := session.Begin(); err != nil {
+		util.RespInternalErr(c, "begin transaction", err)
+		return
+	}
+	
+	if _, err := session.Cols("nick").Where("id=?", usr.Id).Update(usr); err != nil {
+		_ = session.Rollback()
 		util.RespInternalErr(c, "update user nick", err)
 		return
 	}
@@ -155,16 +164,26 @@ func (UserController) upinfo(c *gin.Context, m *hbtp.Map) {
 	uinfo.Email = email
 	uinfo.Remark = remark
 	if isup {
-		_, err = comm.Db.Context(ctx).Cols("phone", "email", "remark").
-			Where("id=?", usr.Id).Update(uinfo)
+		if _, err := session.Cols("phone", "email", "remark").
+			Where("id=?", usr.Id).Update(uinfo); err != nil {
+			_ = session.Rollback()
+			util.RespInternalErr(c, "update user info", err)
+			return
+		}
 	} else {
 		uinfo.Id = usr.Id
-		_, err = comm.Db.Context(ctx).InsertOne(uinfo)
+		if _, err := session.InsertOne(uinfo); err != nil {
+			_ = session.Rollback()
+			util.RespInternalErr(c, "insert user info", err)
+			return
+		}
 	}
-	if err != nil {
-		util.RespInternalErr(c, "update user info", err)
+	
+	if err := session.Commit(); err != nil {
+		util.RespInternalErr(c, "commit transaction", err)
 		return
 	}
+	
 	service.ClearUserCache(usr.Id)
 	c.String(http.StatusOK, usr.Id)
 }
