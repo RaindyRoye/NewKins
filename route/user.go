@@ -13,9 +13,23 @@ import (
 	"github.com/gokins/gokins/service"
 	"github.com/gokins/gokins/util"
 	hbtp "github.com/mgr9525/HyperByte-Transfer-Protocol"
+	"xorm.io/xorm"
 )
 
-type UserController struct{}
+// UserController handles user-related API endpoints.
+// Dependencies are injected via constructor to improve testability and reduce global state.
+type UserController struct {
+	db *xorm.Engine
+}
+
+// NewUserController creates a UserController with injected dependencies.
+// If db is nil, it falls back to comm.Db for backward compatibility.
+func NewUserController(db *xorm.Engine) *UserController {
+	if db == nil {
+		db = comm.Db
+	}
+	return &UserController{db: db}
+}
 
 // passRateLimiter limits password change attempts to 5 per minute per IP
 // to mitigate brute-force attacks on the password change endpoint.
@@ -24,23 +38,23 @@ var passRateLimiter = middleware.NewRateLimiter(5, time.Minute)
 func (UserController) GetPath() string {
 	return "/api/user"
 }
-func (c *UserController) Routes(g gin.IRoutes) {
+func (uc *UserController) Routes(g gin.IRoutes) {
 	g.Use(service.MidUserCheck)
-	g.POST("/page", util.GinReqParseJson(c.page))
-	g.POST("/new", util.GinReqParseJson(c.new))
-	g.POST("/info", util.GinReqParseJson(c.info))
-	g.POST("/upinfo", util.GinReqParseJson(c.upinfo))
-	g.POST("/upass", middleware.MidRateLimit(passRateLimiter), util.GinReqParseJson(c.upass))
-	g.POST("/active", util.GinReqParseJson(c.active))
-	g.POST("/perm", util.GinReqParseJson(c.perm))
+	g.POST("/page", util.GinReqParseJson(uc.page))
+	g.POST("/new", util.GinReqParseJson(uc.new))
+	g.POST("/info", util.GinReqParseJson(uc.info))
+	g.POST("/upinfo", util.GinReqParseJson(uc.upinfo))
+	g.POST("/upass", middleware.MidRateLimit(passRateLimiter), util.GinReqParseJson(uc.upass))
+	g.POST("/active", util.GinReqParseJson(uc.active))
+	g.POST("/perm", util.GinReqParseJson(uc.perm))
 }
-func (UserController) page(c *gin.Context, m *hbtp.Map) {
+func (uc *UserController) page(c *gin.Context, m *hbtp.Map) {
 	var ls []*model.TUser
 	q := m.GetString("q")
 	pg, _ := m.GetInt("page")
 
 	ctx := c.Request.Context()
-	ses := comm.Db.Context(ctx).OrderBy("aid ASC")
+	ses := uc.db.Context(ctx).OrderBy("aid ASC")
 	if q != "" {
 		ses.And("name like ? or nick like ?", "%"+q+"%", "%"+q+"%")
 	}
@@ -52,7 +66,7 @@ func (UserController) page(c *gin.Context, m *hbtp.Map) {
 	}
 	c.JSON(http.StatusOK, page)
 }
-func (UserController) new(c *gin.Context, m *hbtp.Map) {
+func (uc *UserController) new(c *gin.Context, m *hbtp.Map) {
 	name := strings.TrimSpace(m.GetString("name"))
 	nick := strings.TrimSpace(m.GetString("nick"))
 	pass := m.GetString("pass")
@@ -95,7 +109,7 @@ func (UserController) new(c *gin.Context, m *hbtp.Map) {
 	if pmPipe{
 		ne.NewPipe=1
 	}*/
-	_, err := comm.Db.Context(ctx).InsertOne(ne)
+	_, err := uc.db.Context(ctx).InsertOne(ne)
 	if err != nil {
 		util.RespInternalErr(c, "create user", err)
 		return
@@ -103,7 +117,7 @@ func (UserController) new(c *gin.Context, m *hbtp.Map) {
 	c.String(http.StatusOK, ne.Id)
 }
 
-func (UserController) info(c *gin.Context, m *hbtp.Map) {
+func (uc *UserController) info(c *gin.Context, m *hbtp.Map) {
 	id := m.GetString("id")
 	if id == "" {
 		c.String(http.StatusBadRequest, "param err")
@@ -122,7 +136,7 @@ func (UserController) info(c *gin.Context, m *hbtp.Map) {
 		"info": uinfo,
 	})
 }
-func (UserController) upinfo(c *gin.Context, m *hbtp.Map) {
+func (uc *UserController) upinfo(c *gin.Context, m *hbtp.Map) {
 	id := m.GetString("id")
 	nick := strings.TrimSpace(m.GetString("nick"))
 	phone := m.GetString("phone")
@@ -148,7 +162,7 @@ func (UserController) upinfo(c *gin.Context, m *hbtp.Map) {
 	usr.Nick = nick
 
 	// Use transaction to ensure atomicity of multi-table updates
-	session := comm.Db.NewSession()
+	session := uc.db.NewSession()
 	defer func() { _ = session.Close() }()
 	if err := session.Begin(); err != nil {
 		util.RespInternalErr(c, "begin transaction", err)
@@ -187,7 +201,7 @@ func (UserController) upinfo(c *gin.Context, m *hbtp.Map) {
 	service.ClearUserCache(usr.Id)
 	c.String(http.StatusOK, usr.Id)
 }
-func (UserController) upass(c *gin.Context, m *hbtp.Map) {
+func (uc *UserController) upass(c *gin.Context, m *hbtp.Map) {
 	id := m.GetString("id")
 	olds := m.GetString("olds")
 	pass := m.GetString("pass")
@@ -227,7 +241,7 @@ func (UserController) upass(c *gin.Context, m *hbtp.Map) {
 	}
 
 	usr.Pass = utils.Md5String(pass)
-	_, err := comm.Db.Context(ctx).Cols("pass").Where("id=?", usr.Id).Update(usr)
+	_, err := uc.db.Context(ctx).Cols("pass").Where("id=?", usr.Id).Update(usr)
 	if err != nil {
 		util.RespInternalErr(c, "update user password", err)
 		return
@@ -235,7 +249,7 @@ func (UserController) upass(c *gin.Context, m *hbtp.Map) {
 	service.ClearUserCache(usr.Id)
 	c.String(http.StatusOK, usr.Id)
 }
-func (UserController) active(c *gin.Context, m *hbtp.Map) {
+func (uc *UserController) active(c *gin.Context, m *hbtp.Map) {
 	id := m.GetString("id")
 	act := m.GetString("act")
 	if id == "" || act == "" {
@@ -259,7 +273,7 @@ func (UserController) active(c *gin.Context, m *hbtp.Map) {
 	} else {
 		usr.Active = 0
 	}
-	_, err := comm.Db.Context(ctx).Cols("active").Where("id=?", usr.Id).Update(usr)
+	_, err := uc.db.Context(ctx).Cols("active").Where("id=?", usr.Id).Update(usr)
 	if err != nil {
 		util.RespInternalErr(c, "update user active status", err)
 		return
@@ -267,7 +281,7 @@ func (UserController) active(c *gin.Context, m *hbtp.Map) {
 	service.ClearUserCache(usr.Id)
 	c.String(http.StatusOK, usr.Id)
 }
-func (UserController) perm(c *gin.Context, m *hbtp.Map) {
+func (uc *UserController) perm(c *gin.Context, m *hbtp.Map) {
 	id := m.GetString("id")
 	permUser := m.GetBool("permUser")
 	permOrg := m.GetBool("permOrg")
@@ -309,11 +323,11 @@ func (UserController) perm(c *gin.Context, m *hbtp.Map) {
 	}
 	var err error
 	if isup {
-		_, err = comm.Db.Context(ctx).Cols("perm_user", "perm_org", "perm_pipe").
+		_, err = uc.db.Context(ctx).Cols("perm_user", "perm_org", "perm_pipe").
 			Where("id=?", usr.Id).Update(uinfo)
 	} else {
 		uinfo.Id = usr.Id
-		_, err = comm.Db.Context(ctx).InsertOne(uinfo)
+		_, err = uc.db.Context(ctx).InsertOne(uinfo)
 	}
 	if err != nil {
 		util.RespInternalErr(c, "update user permissions", err)

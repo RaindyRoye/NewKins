@@ -179,7 +179,7 @@ func regApi() {
 	util.GinRegController(comm.WebEgn, &route.ArtifactController{})
 	util.GinRegController(comm.WebEgn, &route.ArtPublicController{})
 	util.GinRegController(comm.WebEgn, &route.LoginController{})
-	util.GinRegController(comm.WebEgn, &route.UserController{})
+	util.GinRegController(comm.WebEgn, route.NewUserController(comm.Db))
 	util.GinRegController(comm.WebEgn, &route.OrgController{})
 	util.GinRegController(comm.WebEgn, &route.PipelineController{})
 	util.GinRegController(comm.WebEgn, &route.PipelineVersionController{})

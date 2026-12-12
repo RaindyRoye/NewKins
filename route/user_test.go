@@ -108,7 +108,7 @@ func makeGinContext(t *testing.T, body interface{}, loggedInUser *model.TUser) (
 
 func TestUserController_page_EmptyDB(t *testing.T) {
 	setupUserTestDB(t)
-	ctrl := UserController{}
+	ctrl := UserController(comm.Db)
 	m := &hbtp.Map{}
 	m.Set("q", "")
 	m.Set("page", int64(1))
@@ -129,7 +129,7 @@ func TestUserController_page_WithUsers(t *testing.T) {
 	m.Set("q", "")
 	m.Set("page", int64(1))
 	c, w := makeGinContext(t, m, nil)
-	ctrl := UserController{}
+	ctrl := UserController(comm.Db)
 	ctrl.page(c, m)
 
 	if w.Code != http.StatusOK {
@@ -146,7 +146,7 @@ func TestUserController_page_WithSearch(t *testing.T) {
 	m.Set("q", "alice")
 	m.Set("page", int64(1))
 	c, w := makeGinContext(t, m, nil)
-	ctrl := UserController{}
+	ctrl := UserController(comm.Db)
 	ctrl.page(c, m)
 
 	if w.Code != http.StatusOK {
@@ -157,7 +157,7 @@ func TestUserController_page_WithSearch(t *testing.T) {
 func TestUserController_info_MissingID(t *testing.T) {
 	setupUserTestDB(t)
 	c, w := makeGinContext(t, hbtp.Map{"id": ""}, nil)
-	ctrl := UserController{}
+	ctrl := UserController(comm.Db)
 	ctrl.info(c, &hbtp.Map{"id": ""})
 
 	if w.Code != http.StatusBadRequest {
@@ -168,7 +168,7 @@ func TestUserController_info_MissingID(t *testing.T) {
 func TestUserController_info_UserNotFound(t *testing.T) {
 	setupUserTestDB(t)
 	c, w := makeGinContext(t, hbtp.Map{"id": "nonexistent"}, nil)
-	ctrl := UserController{}
+	ctrl := UserController(comm.Db)
 	ctrl.info(c, &hbtp.Map{"id": "nonexistent"})
 
 	if w.Code != http.StatusNotFound {
@@ -181,7 +181,7 @@ func TestUserController_info_Success(t *testing.T) {
 	user := createUserForTest(t, "testuser", "Test User", "hash", 1)
 
 	c, w := makeGinContext(t, hbtp.Map{"id": user.Id}, nil)
-	ctrl := UserController{}
+	ctrl := UserController(comm.Db)
 	ctrl.info(c, &hbtp.Map{"id": user.Id})
 
 	if w.Code != http.StatusOK {
@@ -192,7 +192,7 @@ func TestUserController_info_Success(t *testing.T) {
 func TestUserController_upinfo_MissingParams(t *testing.T) {
 	setupUserTestDB(t)
 	c, w := makeGinContext(t, hbtp.Map{"id": "", "nick": "Updated"}, nil)
-	ctrl := UserController{}
+	ctrl := UserController(comm.Db)
 	ctrl.upinfo(c, &hbtp.Map{"id": "", "nick": "Updated"})
 
 	if w.Code != http.StatusBadRequest {
@@ -206,7 +206,7 @@ func TestUserController_upinfo_UserNotFound(t *testing.T) {
 		"id": "nonexistent", "nick": "Updated",
 		"phone": "123", "email": "test@example.com",
 	}, nil)
-	ctrl := UserController{}
+	ctrl := UserController(comm.Db)
 	ctrl.upinfo(c, &hbtp.Map{
 		"id": "nonexistent", "nick": "Updated",
 		"phone": "123", "email": "test@example.com",
@@ -220,7 +220,7 @@ func TestUserController_upinfo_UserNotFound(t *testing.T) {
 func TestUserController_upass_MissingParams(t *testing.T) {
 	setupUserTestDB(t)
 	c, w := makeGinContext(t, hbtp.Map{"id": "", "pass": ""}, nil)
-	ctrl := UserController{}
+	ctrl := UserController(comm.Db)
 	ctrl.upass(c, &hbtp.Map{"id": "", "pass": ""})
 
 	if w.Code != http.StatusBadRequest {
@@ -231,7 +231,7 @@ func TestUserController_upass_MissingParams(t *testing.T) {
 func TestUserController_active_MissingParams(t *testing.T) {
 	setupUserTestDB(t)
 	c, w := makeGinContext(t, hbtp.Map{"id": "", "act": ""}, nil)
-	ctrl := UserController{}
+	ctrl := UserController(comm.Db)
 	ctrl.active(c, &hbtp.Map{"id": "", "act": ""})
 
 	if w.Code != http.StatusBadRequest {
@@ -242,7 +242,7 @@ func TestUserController_active_MissingParams(t *testing.T) {
 func TestUserController_perm_MissingID(t *testing.T) {
 	setupUserTestDB(t)
 	c, w := makeGinContext(t, hbtp.Map{"id": ""}, nil)
-	ctrl := UserController{}
+	ctrl := UserController(comm.Db)
 	ctrl.perm(c, &hbtp.Map{"id": ""})
 
 	if w.Code != http.StatusBadRequest {
@@ -254,7 +254,7 @@ func TestUserController_perm_UserNotFound(t *testing.T) {
 	setupUserTestDB(t)
 	adminUser := &model.TUser{Id: "admin", Name: "admin", Active: 1}
 	c, w := makeGinContext(t, hbtp.Map{"id": "nonexistent", "permUser": true}, adminUser)
-	ctrl := UserController{}
+	ctrl := UserController(comm.Db)
 	ctrl.perm(c, &hbtp.Map{"id": "nonexistent", "permUser": true})
 
 	if w.Code != http.StatusNotFound {
@@ -268,7 +268,7 @@ func TestUserController_active_Success(t *testing.T) {
 	adminUser := &model.TUser{Id: "admin", Name: "admin", Active: 1}
 
 	c, w := makeGinContext(t, hbtp.Map{"id": user.Id, "act": "1"}, adminUser)
-	ctrl := UserController{}
+	ctrl := UserController(comm.Db)
 	ctrl.active(c, &hbtp.Map{"id": user.Id, "act": "1"})
 
 	if w.Code != http.StatusOK {
@@ -297,7 +297,7 @@ func TestUserController_perm_Success(t *testing.T) {
 	c, w := makeGinContext(t, hbtp.Map{
 		"id": user.Id, "permUser": true, "permOrg": false, "permPipe": true,
 	}, adminUser)
-	ctrl := UserController{}
+	ctrl := UserController(comm.Db)
 	ctrl.perm(c, &hbtp.Map{
 		"id": user.Id, "permUser": true, "permOrg": false, "permPipe": true,
 	})
@@ -335,7 +335,7 @@ func TestUserController_upinfo_Success(t *testing.T) {
 		"id": user.Id, "nick": "New Nick",
 		"phone": "555-1234", "email": "test@example.com", "remark": "A remark",
 	}, loggedInUser)
-	ctrl := UserController{}
+	ctrl := UserController(comm.Db)
 	ctrl.upinfo(c, &hbtp.Map{
 		"id": user.Id, "nick": "New Nick",
 		"phone": "555-1234", "email": "test@example.com", "remark": "A remark",

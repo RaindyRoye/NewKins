@@ -166,7 +166,7 @@ func TestInstallController_GetPath(t *testing.T) {
 }
 
 func TestUserController_GetPath(t *testing.T) {
-	c := &UserController{}
+	c := &UserController(comm.Db)
 	if got := c.GetPath(); got != "/api/user" {
 		t.Errorf("GetPath() = %q, want %q", got, "/api/user")
 	}
@@ -251,7 +251,7 @@ func TestAllControllers_GetPathUnique(t *testing.T) {
 	controllers := []pathController{
 		{"ApiController", (&ApiController{}).GetPath()},
 		{"InstallController", (&InstallController{}).GetPath()},
-		{"UserController", (&UserController{}).GetPath()},
+		{"UserController", (&UserController(comm.Db)).GetPath()},
 		{"LoginController", (&LoginController{}).GetPath()},
 		{"PipelineController", (&PipelineController{}).GetPath()},
 		{"OrgController", (&OrgController{}).GetPath()},
