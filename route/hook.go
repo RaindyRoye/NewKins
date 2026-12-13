@@ -5,36 +5,42 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/gokins/gokins/comm"
 	"github.com/gokins/gokins/engine"
 	"github.com/gokins/gokins/model"
 	"github.com/gokins/gokins/pkg/middleware"
 	"github.com/gokins/gokins/service"
 	"github.com/gokins/gokins/util"
 	hbtp "github.com/mgr9525/HyperByte-Transfer-Protocol"
+	"xorm.io/xorm"
 )
 
+// HookController handles webhook triggers
 type HookController struct {
+	db *xorm.Engine
+}
+
+func NewHookController(db *xorm.Engine) *HookController {
+	return &HookController{db: db}
 }
 
 // hookRateLimiter limits webhook requests to 30 per minute per IP to prevent abuse.
 var hookRateLimiter = middleware.NewRateLimiter(30, time.Minute)
 
-func (HookController) GetPath() string {
+func (hc *HookController) GetPath() string {
 	return "/trigger"
 }
-func (c *HookController) Routes(g gin.IRoutes) {
-	g.POST("/hook/:triggerId", middleware.MidRateLimit(hookRateLimiter), c.hooks)
-	g.POST("/web/:triggerId", middleware.MidRateLimit(hookRateLimiter), util.GinReqParseJson(c.web))
+func (hc *HookController) Routes(g gin.IRoutes) {
+	g.POST("/hook/:triggerId", middleware.MidRateLimit(hookRateLimiter), hc.hooks)
+	g.POST("/web/:triggerId", middleware.MidRateLimit(hookRateLimiter), util.GinReqParseJson(hc.web))
 }
-func (HookController) hooks(c *gin.Context) {
+func (hc *HookController) hooks(c *gin.Context) {
 	triggerId := c.Param("triggerId")
 	if triggerId == "" {
 		c.String(http.StatusBadRequest, "param err")
 		return
 	}
 	tt := &model.TTrigger{}
-	ok, err := comm.Db.Context(c.Request.Context()).Where("id = ? and enabled != 0", triggerId).Get(tt)
+	ok, err := hc.db.Context(c.Request.Context()).Where("id = ? and enabled != 0", triggerId).Get(tt)
 	if err != nil {
 		util.RespInternalErr(c, "query trigger", err)
 		return
@@ -54,7 +60,7 @@ func (HookController) hooks(c *gin.Context) {
 	})
 }
 
-func (HookController) web(c *gin.Context, m *hbtp.Map) {
+func (hc *HookController) web(c *gin.Context, m *hbtp.Map) {
 	triggerId := c.Param("triggerId")
 	secret := m.GetString("secret")
 	if triggerId == "" || secret == "" {
@@ -62,7 +68,7 @@ func (HookController) web(c *gin.Context, m *hbtp.Map) {
 		return
 	}
 	tt := &model.TTrigger{}
-	ok, err := comm.Db.Context(c.Request.Context()).Where("id = ? and enabled != 0", triggerId).Get(tt)
+	ok, err := hc.db.Context(c.Request.Context()).Where("id = ? and enabled != 0", triggerId).Get(tt)
 	if err != nil {
 		util.RespInternalErr(c, "query trigger", err)
 		return

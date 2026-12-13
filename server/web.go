@@ -182,11 +182,11 @@ func regApi() {
 	util.GinRegController(comm.WebEgn, &route.UserController{})
 	util.GinRegController(comm.WebEgn, &route.OrgController{})
 	util.GinRegController(comm.WebEgn, &route.PipelineController{})
-	util.GinRegController(comm.WebEgn, &route.PipelineVersionController{})
+	util.GinRegController(comm.WebEgn, route.NewPipelineVersionController(comm.Db))
 	util.GinRegController(comm.WebEgn, &route.RuntimeController{})
-	util.GinRegController(comm.WebEgn, &route.YmlController{})
+	util.GinRegController(comm.WebEgn, route.NewYmlController(comm.Db))
 	util.GinRegController(comm.WebEgn, &route.TriggerController{})
-	util.GinRegController(comm.WebEgn, &route.HookController{})
+	util.GinRegController(comm.WebEgn, route.NewHookController(comm.Db))
 }
 func midUiHandle(c *gin.Context) {
 	c.Next()

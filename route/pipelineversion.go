@@ -2,15 +2,23 @@ package route
 
 import (
 	"github.com/gin-gonic/gin"
-	"github.com/gokins/gokins/comm"
 	"github.com/gokins/gokins/model"
 	"github.com/gokins/gokins/service"
 	"github.com/gokins/gokins/util"
 	hbtp "github.com/mgr9525/HyperByte-Transfer-Protocol"
 	"net/http"
+	"xorm.io/xorm"
 )
 
-type PipelineVersionController struct{}
+// PipelineVersionController handles pipeline version operations.
+type PipelineVersionController struct {
+	db *xorm.Engine
+}
+
+// NewPipelineVersionController creates a new PipelineVersionController with injected dependencies.
+func NewPipelineVersionController(db *xorm.Engine) *PipelineVersionController {
+	return &PipelineVersionController{db: db}
+}
 
 func (PipelineVersionController) GetPath() string {
 	return "/api/pipelineVersion"
@@ -20,37 +28,37 @@ func (c *PipelineVersionController) Routes(g gin.IRoutes) {
 	g.POST("/delete", util.GinReqParseJson(c.delete))
 }
 
-func (PipelineVersionController) delete(c *gin.Context, m *hbtp.Map) {
+func (c *PipelineVersionController) delete(gc *gin.Context, m *hbtp.Map) {
 	id := m.GetString("id")
 	if id == "" {
-		c.String(http.StatusBadRequest, "param err")
+		gc.String(http.StatusBadRequest, "param err")
 		return
 	}
-	ctx := c.Request.Context()
+	ctx := gc.Request.Context()
 	tpv := &model.TPipelineVersion{}
-	ok, err := comm.Db.Context(ctx).Where("id = ? ", id).Get(tpv)
+	ok, err := c.db.Context(ctx).Where("id = ? ", id).Get(tpv)
 	if err != nil {
-		util.RespInternalErr(c, "query pipeline version", err)
+		util.RespInternalErr(gc, "query pipeline version", err)
 		return
 	}
 	if !ok {
-		c.String(http.StatusNotFound, "not found pipe_var")
+		gc.String(http.StatusNotFound, "not found pipe_var")
 		return
 	}
-	perm := service.NewPipePermCtx(c.Request.Context(), service.GetMidLgUser(c), tpv.PipelineId)
+	perm := service.NewPipePermCtx(gc.Request.Context(), service.GetMidLgUser(gc), tpv.PipelineId)
 	if perm.Pipeline() == nil {
-		c.String(http.StatusNotFound, "not found pipe")
+		gc.String(http.StatusNotFound, "not found pipe")
 		return
 	}
 	if !perm.CanWrite() {
-		c.String(http.StatusMethodNotAllowed, "no permission")
+		gc.String(http.StatusMethodNotAllowed, "no permission")
 		return
 	}
 	tpv.Deleted = 1
-	_, err = comm.Db.Context(ctx).Cols("deleted").Where("id = ?", tpv.Id).Update(tpv)
+	_, err = c.db.Context(ctx).Cols("deleted").Where("id = ?", tpv.Id).Update(tpv)
 	if err != nil {
-		util.RespInternalErr(c, "db operation", err)
+		util.RespInternalErr(gc, "db operation", err)
 		return
 	}
-	c.String(http.StatusOK, "ok")
+	gc.String(http.StatusOK, "ok")
 }

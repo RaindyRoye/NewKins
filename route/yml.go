@@ -5,13 +5,21 @@ import (
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/gokins/gokins/comm"
 	"github.com/gokins/gokins/engine"
 	"github.com/gokins/gokins/model"
 	"github.com/gokins/gokins/util"
+	"xorm.io/xorm"
 )
 
-type YmlController struct{}
+// YmlController handles YAML template and plugin listing endpoints.
+type YmlController struct {
+	db *xorm.Engine
+}
+
+// NewYmlController creates a new YmlController with injected dependencies.
+func NewYmlController(db *xorm.Engine) *YmlController {
+	return &YmlController{db: db}
+}
 
 func (YmlController) GetPath() string {
 	return "/api/yml"
@@ -20,16 +28,16 @@ func (c *YmlController) Routes(g gin.IRoutes) {
 	g.POST("/templates", util.GinReqParseJson(c.templates))
 	g.POST("/plugins", util.GinReqParseJson(c.plugins))
 }
-func (YmlController) templates(c *gin.Context) {
+func (c *YmlController) templates(gc *gin.Context) {
 	ls := make([]*model.TYmlTemplate, 0)
-	if err := comm.Db.Context(c.Request.Context()).Where("deleted != 1").Find(&ls); err != nil {
-		util.RespInternalErr(c, "query yml templates", err)
+	if err := c.db.Context(gc.Request.Context()).Where("deleted != 1").Find(&ls); err != nil {
+		util.RespInternalErr(gc, "query yml templates", err)
 		return
 	}
-	c.JSON(http.StatusOK, ls)
+	gc.JSON(http.StatusOK, ls)
 }
 
-func (YmlController) plugins(c *gin.Context) {
+func (c *YmlController) plugins(gc *gin.Context) {
 	const conts = `
   - step: %PLUGIN_NAME%
     displayName: xxx
@@ -37,8 +45,8 @@ func (YmlController) plugins(c *gin.Context) {
     commands:
       - echo hello world`
 	ls := make([]*model.TYmlPlugin, 0)
-	if err := comm.Db.Context(c.Request.Context()).Where("deleted != 1").Find(&ls); err != nil {
-		util.RespInternalErr(c, "query yml plugins", err)
+	if err := c.db.Context(gc.Request.Context()).Where("deleted != 1").Find(&ls); err != nil {
+		util.RespInternalErr(gc, "query yml plugins", err)
 		return
 	}
 	plugs := engine.Mgr.Plugins()
@@ -49,5 +57,5 @@ func (YmlController) plugins(c *gin.Context) {
 			YmlContent: strings.ReplaceAll(conts, "%PLUGIN_NAME%", v),
 		})
 	}
-	c.JSON(http.StatusOK, ls)
+	gc.JSON(http.StatusOK, ls)
 }

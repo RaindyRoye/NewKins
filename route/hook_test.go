@@ -8,7 +8,6 @@ import (
 	"testing"
 
 	"github.com/gin-gonic/gin"
-	"github.com/gokins/gokins/comm"
 	_ "github.com/mattn/go-sqlite3"
 	"xorm.io/xorm"
 )
@@ -18,11 +17,7 @@ func setupHookTestRouter(t *testing.T, db *xorm.Engine) *gin.Engine {
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
 
-	origDb := comm.Db
-	comm.Db = db
-	t.Cleanup(func() { comm.Db = origDb })
-
-	hc := &HookController{}
+	hc := NewHookController(db)
 	hookGroup := r.Group("/trigger")
 	hc.Routes(hookGroup)
 	return r

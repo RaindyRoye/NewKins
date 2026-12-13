@@ -53,11 +53,11 @@ func setupYmlTestDB(t *testing.T) *xorm.Engine {
 }
 
 func TestYmlController_templates_Empty(t *testing.T) {
-	setupYmlTestDB(t)
+	db := setupYmlTestDB(t)
 
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
-	ctrl := &YmlController{}
+	ctrl := NewYmlController(db)
 	r.POST("/api/yml/templates", ctrl.templates)
 
 	req := httptest.NewRequest(http.MethodPost, "/api/yml/templates", nil)
@@ -111,7 +111,7 @@ func TestYmlController_templates_WithData(t *testing.T) {
 
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
-	ctrl := &YmlController{}
+	ctrl := NewYmlController(db)
 	r.POST("/api/yml/templates", ctrl.templates)
 
 	req := httptest.NewRequest(http.MethodPost, "/api/yml/templates", nil)
@@ -139,11 +139,11 @@ func TestYmlController_templates_WithData(t *testing.T) {
 }
 
 func TestYmlController_plugins_Empty(t *testing.T) {
-	setupYmlTestDB(t)
+	db := setupYmlTestDB(t)
 
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
-	ctrl := &YmlController{}
+	ctrl := NewYmlController(db)
 	r.POST("/api/yml/plugins", ctrl.plugins)
 
 	req := httptest.NewRequest(http.MethodPost, "/api/yml/plugins", nil)
@@ -198,7 +198,7 @@ func TestYmlController_plugins_WithData(t *testing.T) {
 
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
-	ctrl := &YmlController{}
+	ctrl := NewYmlController(db)
 	r.POST("/api/yml/plugins", ctrl.plugins)
 
 	req := httptest.NewRequest(http.MethodPost, "/api/yml/plugins", nil)

@@ -13,9 +13,10 @@ import (
 	"github.com/gokins/gokins/service"
 	_ "github.com/mattn/go-sqlite3"
 	hbtp "github.com/mgr9525/HyperByte-Transfer-Protocol"
+	"xorm.io/xorm"
 )
 
-func setupPipelineVersionTestDB(t *testing.T) {
+func setupPipelineVersionTestDB(t *testing.T) *xorm.Engine {
 	t.Helper()
 	db := setupRuntimeTestDB(t)
 
@@ -70,6 +71,8 @@ func setupPipelineVersionTestDB(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create t_org table: %v", err)
 	}
+
+	return db
 }
 
 func makePvGinContext(t *testing.T, body interface{}, loggedInUser *model.TUser) (*gin.Context, *httptest.ResponseRecorder) {
@@ -101,7 +104,7 @@ func TestPipelineVersionController_delete_EmptyId(t *testing.T) {
 	adminUser := &model.TUser{Id: "admin", Name: "admin", Active: 1}
 	c.Set(service.LgUserKey, adminUser)
 
-	ctrl := PipelineVersionController{}
+	ctrl := &PipelineVersionController{}
 	m := &hbtp.Map{}
 	ctrl.delete(c, m)
 
@@ -111,12 +114,12 @@ func TestPipelineVersionController_delete_EmptyId(t *testing.T) {
 }
 
 func TestPipelineVersionController_delete_NotFound(t *testing.T) {
-	setupPipelineVersionTestDB(t)
+	db := setupPipelineVersionTestDB(t)
 
 	adminUser := &model.TUser{Id: "admin", Name: "admin", Active: 1}
 	c, w := makePvGinContext(t, hbtp.Map{"id": "nonexistent"}, adminUser)
 
-	ctrl := PipelineVersionController{}
+	ctrl := NewPipelineVersionController(db)
 	m := &hbtp.Map{}
 	m.Set("id", "nonexistent")
 	ctrl.delete(c, m)
@@ -163,7 +166,7 @@ func TestPipelineVersionController_delete_PipelineNotFound(t *testing.T) {
 	adminUser := &model.TUser{Id: "admin", Name: "admin", Active: 1}
 	c, w := makePvGinContext(t, hbtp.Map{"id": "pv-1"}, adminUser)
 
-	ctrl := PipelineVersionController{}
+	ctrl := NewPipelineVersionController(db)
 	m := &hbtp.Map{}
 	m.Set("id", "pv-1")
 	ctrl.delete(c, m)
@@ -220,7 +223,7 @@ func TestPipelineVersionController_delete_Success(t *testing.T) {
 	adminUser := &model.TUser{Id: "admin", Name: "admin", Active: 1}
 	c, w := makePvGinContext(t, hbtp.Map{"id": "pv-1"}, adminUser)
 
-	ctrl := PipelineVersionController{}
+	ctrl := NewPipelineVersionController(db)
 	m := &hbtp.Map{}
 	m.Set("id", "pv-1")
 	ctrl.delete(c, m)
