@@ -127,7 +127,7 @@ func (c *JobEngine) rmExec(k string, ex *executer) {
 	delete(c.execs, k)
 }
 func (c *JobEngine) Put(job *jobSync) error {
-	if job == nil || job.step.Step == "" {
+	if job == nil || job.step == nil || job.step.Step == "" {
 		return fmt.Errorf("step plugin empty: %w", ErrEmptyParams)
 	}
 	c.exelk.RLock()

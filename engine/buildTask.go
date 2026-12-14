@@ -94,16 +94,25 @@ func (c *BuildTask) Cancel() {
 		c.cncl()
 	}
 }
-func (c *BuildTask) clears() {
-	defer util.RecoverLog("BuildTask.clears")
+func (c *BuildTask) clears() (rterr error) {
+	defer util.RecoverResult(&rterr, "BuildTask.clears")
 
 	if c.isClone {
-		_ = os.RemoveAll(c.repoPaths)
+		if err := os.RemoveAll(c.repoPaths); err != nil {
+			logrus.Warnf("BuildTask.clears: failed to remove repo paths %s: %v", c.repoPaths, err)
+		}
 	}
+	var errs []error
 	for _, v := range c.jobs {
 		pth := filepath.Join(c.buildPath, common.PathJobs, v.step.Id, common.PathArts)
-		_ = os.RemoveAll(pth)
+		if err := os.RemoveAll(pth); err != nil {
+			errs = append(errs, fmt.Errorf("remove %s: %w", pth, err))
+		}
 	}
+	if len(errs) > 0 {
+		return fmt.Errorf("BuildTask.clears: %d cleanup errors, first: %w", len(errs), errs[0])
+	}
+	return nil
 }
 func (c *BuildTask) run() {
 	defer util.RecoverLog("BuildTask.run")
