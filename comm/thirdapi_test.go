@@ -1,7 +1,10 @@
 package comm
 
 import (
+	"sync"
 	"testing"
+
+	"github.com/gokins/gokins/thirdapi"
 )
 
 func TestGetThirdApi_GitlabTypo(t *testing.T) {
@@ -78,5 +81,55 @@ func TestGetThirdApi_GiteaError(t *testing.T) {
 	// If there IS an error, it should contain context about gitea.
 	if errStr := err.Error(); len(errStr) == 0 {
 		t.Error("error message should not be empty")
+	}
+}
+
+// TestGetThirdApi_ConcurrentAccess verifies that GetThirdApi is safe for
+// concurrent use by launching multiple goroutines that all try to initialize
+// the client simultaneously. With the mutex protection, only one goroutine
+// should create the client and all should receive the same instance.
+func TestGetThirdApi_ConcurrentAccess(t *testing.T) {
+	apiClient = nil
+	defer func() { apiClient = nil }()
+
+	const numGoroutines = 50
+	type result struct {
+		client *thirdapi.Client
+		err    error
+	}
+	results := make(chan result, numGoroutines)
+	var wg sync.WaitGroup
+
+	for i := 0; i < numGoroutines; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			c, err := GetThirdApi("github", "")
+			results <- result{client: c, err: err}
+		}()
+	}
+
+	wg.Wait()
+	close(results)
+
+	var firstClient *thirdapi.Client
+	count := 0
+	for r := range results {
+		count++
+		if r.err != nil {
+			t.Errorf("unexpected error from goroutine: %v", r.err)
+			continue
+		}
+		if firstClient == nil {
+			firstClient = r.client
+		} else if r.client != firstClient {
+			t.Error("concurrent goroutines received different client instances")
+		}
+	}
+	if count != numGoroutines {
+		t.Errorf("expected %d results, got %d", numGoroutines, count)
+	}
+	if firstClient == nil {
+		t.Fatal("expected non-nil client from concurrent access")
 	}
 }
