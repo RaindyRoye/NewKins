@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"context"
 	"encoding/json"
 	"testing"
 	"time"
@@ -230,7 +231,7 @@ func TestTimerEngineExecItemOncePast(t *testing.T) {
 	// This will attempt service.TriggerTimer which will panic (no DB), but the
 	// defer util.RecoverLog should catch any panic. The deletion goroutine
 	// should still be launched before the panic.
-	te.execItem(te.tasks["exec-once"])
+	te.execItem(context.Background(), te.tasks["exec-once"])
 
 	// Give the deletion goroutine time to run and acquire the lock
 	time.Sleep(100 * time.Millisecond)
@@ -257,7 +258,7 @@ func TestTimerEngineExecItemFutureTick(t *testing.T) {
 		tick: time.Now().Add(time.Hour),
 	}
 	originalTick := te.tasks["future"].tick
-	te.execItem(te.tasks["future"])
+	te.execItem(context.Background(), te.tasks["future"])
 	// tick should not change
 	if !te.tasks["future"].tick.Equal(originalTick) {
 		t.Error("execItem should not modify tick when it is in the future")

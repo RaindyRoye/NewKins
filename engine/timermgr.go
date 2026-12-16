@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"sync"
@@ -18,6 +19,13 @@ import (
 type TimerEngine struct {
 	tasklk sync.RWMutex
 	tasks  map[string]*timerExec
+
+	// stopCh is closed by Stop to signal the run loop to exit.
+	stopCh chan struct{}
+	// stopOnce ensures Stop is idempotent.
+	stopOnce sync.Once
+	// wakeCh signals the run loop to re-check timers immediately (e.g. after Refresh).
+	wakeCh chan struct{}
 }
 type timerExec struct {
 	tt   *model.TTrigger
@@ -26,21 +34,33 @@ type timerExec struct {
 	tick time.Time
 }
 
-func StartTimerEngine() *TimerEngine {
+func StartTimerEngine(ctx context.Context) *TimerEngine {
 	c := &TimerEngine{
-		tasks: make(map[string]*timerExec),
+		tasks:  make(map[string]*timerExec),
+		stopCh: make(chan struct{}),
+		wakeCh: make(chan struct{}, 1),
 	}
 	go func() {
 		defer util.RecoverLog("TimerEngine.main")
-		c.refresh()
-		for comm.Ctx.Err() == nil {
-			c.run()
-			time.Sleep(time.Millisecond * 10)
+		c.refresh(ctx)
+		ticker := time.NewTicker(10 * time.Millisecond)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-c.stopCh:
+				return
+			case <-ticker.C:
+				c.run(ctx)
+			case <-c.wakeCh:
+				c.run(ctx)
+			}
 		}
 	}()
 	return c
 }
-func (c *TimerEngine) run() {
+func (c *TimerEngine) run(ctx context.Context) {
 	defer util.RecoverLog("TimerEngine.run")
 
 	c.tasklk.RLock()
@@ -51,10 +71,10 @@ func (c *TimerEngine) run() {
 	c.tasklk.RUnlock()
 
 	for _, v := range tasks {
-		c.execItem(v)
+		c.execItem(ctx, v)
 	}
 }
-func (c *TimerEngine) execItem(v *timerExec) {
+func (c *TimerEngine) execItem(ctx context.Context, v *timerExec) {
 	defer util.RecoverLog("TimerEngine.execItem")
 	if time.Since(v.tick) > 0 {
 		now := time.Now()
@@ -78,7 +98,7 @@ func (c *TimerEngine) execItem(v *timerExec) {
 			v.tick = now.Add(time.Hour * 24 * 30)
 		}
 
-		rb, err := service.TriggerTimer(comm.Ctx, v.tt)
+		rb, err := service.TriggerTimer(ctx, v.tt)
 		if err != nil {
 			logrus.Errorf("TriggerTimer err:%v", err)
 		} else {
@@ -87,10 +107,10 @@ func (c *TimerEngine) execItem(v *timerExec) {
 	}
 }
 
-func (c *TimerEngine) refresh() {
+func (c *TimerEngine) refresh(ctx context.Context) {
 	defer util.RecoverLog("TimerEngine.refresh")
 	var ls []*model.TTrigger
-	if err := comm.Db.Context(comm.Ctx).Where("enabled = 1 AND types = 'timer'").Find(&ls); err != nil {
+	if err := comm.Db.Context(ctx).Where("enabled = 1 AND types = 'timer'").Find(&ls); err != nil {
 		logrus.Errorf("TimerEngine refresh find err: %v", err)
 		return
 	}
@@ -185,7 +205,10 @@ func (c *TimerEngine) Refresh(tmrid string) error {
 		return fmt.Errorf("timer id is empty: %w", ErrEmptyParams)
 	}
 	tmr := &model.TTrigger{}
-	ok, err := comm.Db.Context(comm.Ctx).Where("id=?", tmrid).Get(tmr)
+	// Use background context for DB query since this is called from HTTP handlers
+	// and should not be canceled if the request context is canceled.
+	ctx := context.Background()
+	ok, err := comm.Db.Context(ctx).Where("id=?", tmrid).Get(tmr)
 	if err != nil {
 		return fmt.Errorf("query trigger %s: %w", tmrid, err)
 	}
@@ -199,4 +222,20 @@ func (c *TimerEngine) Delete(tmrid string) {
 	c.tasklk.Lock()
 	delete(c.tasks, tmrid)
 	c.tasklk.Unlock()
+}
+
+// Stop signals the timer engine run loop to exit. It is idempotent.
+func (c *TimerEngine) Stop() {
+	c.stopOnce.Do(func() {
+		close(c.stopCh)
+	})
+}
+
+// Wake signals the run loop to re-check timers immediately (e.g. after external changes).
+func (c *TimerEngine) Wake() {
+	select {
+	case c.wakeCh <- struct{}{}:
+	default:
+		// wake channel already has a pending signal
+	}
 }

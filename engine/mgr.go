@@ -25,7 +25,7 @@ type Manager struct {
 func Start() error {
 	Mgr.buildEgn = StartBuildEngine()
 	Mgr.jobEgn = StartJobEngine()
-	Mgr.timerEgn = StartTimerEngine()
+	Mgr.timerEgn = StartTimerEngine(comm.Ctx)
 
 	Mgr.brun = &baseRunner{}
 	Mgr.hrun = &HbtpRunner{}
@@ -50,6 +50,7 @@ func Start() error {
 		// Block until context is canceled instead of busy-waiting.
 		<-comm.Ctx.Done()
 		Mgr.buildEgn.Stop()
+		Mgr.timerEgn.Stop()
 		if Mgr.shellRun != nil {
 			Mgr.shellRun.Stop()
 		}
