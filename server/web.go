@@ -56,8 +56,14 @@ func runWeb() {
 	defer close(webDoneCh)
 	defer util.RecoverLog("Web")
 
-	comm.WebEgn = gin.Default()
+	comm.WebEgn = gin.New()
+	comm.WebEgn.Use(gin.Logger())
+	comm.WebEgn.Use(gin.Recovery())
+	
+	// Security middleware stack
 	comm.WebEgn.Use(middleware.MidRequestID())
+	comm.WebEgn.Use(middleware.MidTimeout(30 * time.Second))
+	comm.WebEgn.Use(middleware.MidBodySizeLimit(10 << 20)) // 10 MiB
 	comm.WebEgn.Use(middleware.MidSecurityHeaders())
 	comm.WebEgn.Use(midUiHandle)
 
