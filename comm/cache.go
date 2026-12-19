@@ -34,11 +34,14 @@ func CacheSet(key string, data []byte, outm ...time.Duration) error {
 		if bk == nil {
 			bk, err = tx.CreateBucket(mainCacheBucket)
 			if err != nil {
-				return err
+				return fmt.Errorf("create bucket: %w", err)
 			}
 		}
 		if data == nil {
-			return bk.Delete([]byte(key))
+			if err := bk.Delete([]byte(key)); err != nil {
+				return fmt.Errorf("delete key: %w", err)
+			}
+			return nil
 		}
 		buf := &bytes.Buffer{}
 		var outms []byte
@@ -50,7 +53,10 @@ func CacheSet(key string, data []byte, outm ...time.Duration) error {
 		buf.Write(hbtp.BigIntToByte(int64(len(outms)), 4))
 		buf.Write(outms)
 		buf.Write(data)
-		return bk.Put([]byte(key), buf.Bytes())
+		if err := bk.Put([]byte(key), buf.Bytes()); err != nil {
+			return fmt.Errorf("put key: %w", err)
+		}
+		return nil
 	})
 	if err != nil {
 		return fmt.Errorf("cache set key %q: %w", key, err)
