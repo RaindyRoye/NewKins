@@ -31,15 +31,20 @@ func (c *baseRunner) ServerInfo() (*runners.ServerInfo, error) {
 }
 
 func (c *baseRunner) PullJob(name string, plugs []string) (*runners.RunJob, error) {
-	tms := time.Now()
-	for time.Since(tms).Seconds() < 5 {
-		v := Mgr.jobEgn.Pull(name, plugs)
-		if v != nil {
-			return v, nil
+	ctx, cancel := context.WithTimeout(comm.Ctx, 5*time.Second)
+	defer cancel()
+	ticker := time.NewTicker(100 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return nil, fmt.Errorf("no job found for runner %q with plugins %v after 5s: %w", name, plugs, ErrJobNotFound)
+		case <-ticker.C:
+			if v := Mgr.jobEgn.Pull(name, plugs); v != nil {
+				return v, nil
+			}
 		}
-		time.Sleep(time.Millisecond * 100)
 	}
-	return nil, fmt.Errorf("no job found for runner %q with plugins %v after 5s: %w", name, plugs, ErrJobNotFound)
 }
 func (c *baseRunner) CheckCancel(buildID string) bool {
 	v, ok := Mgr.buildEgn.Get(buildID)

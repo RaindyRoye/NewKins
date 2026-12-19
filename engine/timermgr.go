@@ -33,9 +33,15 @@ func StartTimerEngine() *TimerEngine {
 	go func() {
 		defer util.RecoverLog("TimerEngine.main")
 		c.refresh()
+		ticker := time.NewTicker(time.Millisecond * 100)
+		defer ticker.Stop()
 		for comm.Ctx.Err() == nil {
-			c.run()
-			time.Sleep(time.Millisecond * 10)
+			select {
+			case <-comm.Ctx.Done():
+				return
+			case <-ticker.C:
+				c.run()
+			}
 		}
 	}()
 	return c
@@ -61,11 +67,12 @@ func (c *TimerEngine) execItem(v *timerExec) {
 		logrus.Debugf("Timer(%s[%d]:%s) tick on:%s", v.tt.Name, v.typ, now.Format(common.TimeFmt), v.tick.Format(common.TimeFmt))
 		switch v.typ {
 		case 0:
+			// One-time timer: delete first, then trigger.
+			// Deletion runs in its own goroutine so it does not block the tick loop.
 			go func(id string) {
 				defer util.RecoverLog("TimerEngine.delete")
 				c.Delete(id)
 			}(v.tt.Id)
-			time.Sleep(time.Millisecond * 10)
 		case 1:
 			v.tick = now.Add(time.Minute)
 		case 2:
