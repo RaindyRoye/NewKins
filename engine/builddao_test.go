@@ -230,14 +230,14 @@ func TestUpdateStage_ContextCancellation(t *testing.T) {
 		t.Fatalf("failed to insert test stage: %v", err)
 	}
 
-	// Call updateStage with cancelled context
+	// Call updateStage with canceled context
 	runtimeStage := &runtime.Stage{
 		Id:      stageId,
 		BuildId: "build-003",
 		Name:    "test-stage",
 		Status:  common.BuildStatusRunning,
 	}
-	// Should not panic even with cancelled context
+	// Should not panic even with canceled context
 	task.updateStage(runtimeStage)
 }
 
