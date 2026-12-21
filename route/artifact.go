@@ -315,7 +315,7 @@ func (ArtifactController) versionList(c *gin.Context, m *hbtp.Map) {
 			v.Avat = usr.Avatar
 		}
 		e := &model.TArtifactVersion{}
-		v.Verln, _ = comm.Db.Where("package_id=?", v.Id).Count(e)
+		v.Verln, _ = comm.Db.Context(c.Request.Context()).Where("package_id=?", v.Id).Count(e)
 	}*/
 	c.JSON(http.StatusOK, page)
 }

@@ -82,7 +82,7 @@ func (c *BuildEngine) init() {
 	// Use a single transaction for all updates to ensure atomicity
 	// and reduce database round trips. If any update fails, the transaction
 	// is rolled back and logged, but the engine continues starting up.
-	session := comm.Db.NewSession()
+	session := comm.Db.NewSession().Context(comm.Ctx)
 	defer func() { _ = session.Close() }()
 	if err := session.Begin(); err != nil {
 		logrus.Errorf("BuildEngine init: failed to begin transaction: %v", err)
