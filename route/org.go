@@ -124,7 +124,7 @@ func (OrgController) new(c *gin.Context, m *hbtp.Map) {
 	desc := m.GetString("desc")
 	pub := m.GetBool("public")
 	if name == "" {
-		c.String(http.StatusBadRequest, "param err")
+		c.String(http.StatusBadRequest, ErrParamMissing.Error())
 		return
 	}
 	ctx := c.Request.Context()
@@ -132,7 +132,7 @@ func (OrgController) new(c *gin.Context, m *hbtp.Map) {
 	if !service.IsAdmin(lgusr) {
 		uf, ok := service.GetUserInfoCtx(ctx, lgusr.Id)
 		if !ok || uf.PermOrg != 1 {
-			c.String(http.StatusMethodNotAllowed, "no permission")
+			c.String(http.StatusMethodNotAllowed, ErrPermissionDenied.Error())
 			return
 		}
 	}
@@ -161,19 +161,19 @@ func (OrgController) new(c *gin.Context, m *hbtp.Map) {
 func (OrgController) info(c *gin.Context, m *hbtp.Map) {
 	id := m.GetString("id")
 	if id == "" {
-		c.String(http.StatusBadRequest, "param err")
+		c.String(http.StatusBadRequest, ErrParamMissing.Error())
 		return
 	}
 	org := &model.TOrg{}
 	ctx := c.Request.Context()
 	ok := service.GetIdOrAidCtx(ctx, id, org)
 	if !ok || org.Deleted == 1 {
-		c.String(http.StatusNotFound, "not found org")
+		c.String(http.StatusNotFound, ErrNotFoundOrg.Error())
 		return
 	}
 	perm := service.NewOrgPermCtx(ctx, service.GetMidLgUser(c), org.Id)
 	if !perm.CanRead() {
-		c.String(http.StatusMethodNotAllowed, "no permission")
+		c.String(http.StatusMethodNotAllowed, ErrPermissionDenied.Error())
 		return
 	}
 	usr := &model.TUser{}
@@ -198,16 +198,16 @@ func (OrgController) info(c *gin.Context, m *hbtp.Map) {
 func (OrgController) users(c *gin.Context, m *hbtp.Map) {
 	id := m.GetString("id")
 	if id == "" {
-		c.String(http.StatusBadRequest, "param err")
+		c.String(http.StatusBadRequest, ErrParamMissing.Error())
 		return
 	}
 	perm := service.NewOrgPermCtx(c.Request.Context(), service.GetMidLgUser(c), id)
 	if !perm.CanRead() {
-		c.String(http.StatusMethodNotAllowed, "no permission")
+		c.String(http.StatusMethodNotAllowed, ErrPermissionDenied.Error())
 		return
 	}
 	if perm.Org() == nil || perm.Org().Deleted == 1 {
-		c.String(http.StatusNotFound, "not found org")
+		c.String(http.StatusNotFound, ErrNotFoundOrg.Error())
 		return
 	}
 	var usrs []*model.TUserOrgInfo
@@ -244,16 +244,16 @@ func (OrgController) save(c *gin.Context, m *hbtp.Map) {
 	desc := m.GetString("desc")
 	pub := m.GetBool("public")
 	if name == "" {
-		c.String(http.StatusBadRequest, "param err")
+		c.String(http.StatusBadRequest, ErrParamMissing.Error())
 		return
 	}
 	perm := service.NewOrgPermCtx(c.Request.Context(), service.GetMidLgUser(c), id)
 	if perm.Org() == nil || perm.Org().Deleted == 1 {
-		c.String(http.StatusNotFound, "not found org")
+		c.String(http.StatusNotFound, ErrNotFoundOrg.Error())
 		return
 	}
 	if !perm.IsOrgAdmin() {
-		c.String(http.StatusMethodNotAllowed, "no permission")
+		c.String(http.StatusMethodNotAllowed, ErrPermissionDenied.Error())
 		return
 	}
 	ne := &model.TOrg{
@@ -279,11 +279,11 @@ func (OrgController) rm(c *gin.Context, m *hbtp.Map) {
 	id := m.GetString("id")
 	perm := service.NewOrgPermCtx(c.Request.Context(), service.GetMidLgUser(c), id)
 	if perm.Org() == nil || perm.Org().Deleted == 1 {
-		c.String(http.StatusNotFound, "not found org")
+		c.String(http.StatusNotFound, ErrNotFoundOrg.Error())
 		return
 	}
 	if !perm.IsOrgAdmin() {
-		c.String(http.StatusMethodNotAllowed, "no permission")
+		c.String(http.StatusMethodNotAllowed, ErrPermissionDenied.Error())
 		return
 	}
 	ne := &model.TOrg{

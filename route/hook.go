@@ -30,7 +30,7 @@ func (c *HookController) Routes(g gin.IRoutes) {
 func (HookController) hooks(c *gin.Context) {
 	triggerId := c.Param("triggerId")
 	if triggerId == "" {
-		c.String(http.StatusBadRequest, "param err")
+		c.String(http.StatusBadRequest, ErrParamMissing.Error())
 		return
 	}
 	tt := &model.TTrigger{}
@@ -40,7 +40,7 @@ func (HookController) hooks(c *gin.Context) {
 		return
 	}
 	if !ok {
-		c.String(http.StatusNotFound, "触发器不存在或者未激活")
+		c.String(http.StatusNotFound, ErrNotFoundTriggerOrInactive.Error())
 		return
 	}
 	rb, err := service.TriggerHook(tt, c.Request)
@@ -58,7 +58,7 @@ func (HookController) web(c *gin.Context, m *hbtp.Map) {
 	triggerId := c.Param("triggerId")
 	secret := m.GetString("secret")
 	if triggerId == "" || secret == "" {
-		c.String(http.StatusBadRequest, "param err")
+		c.String(http.StatusBadRequest, ErrParamMissing.Error())
 		return
 	}
 	tt := &model.TTrigger{}
@@ -68,7 +68,7 @@ func (HookController) web(c *gin.Context, m *hbtp.Map) {
 		return
 	}
 	if !ok {
-		c.String(http.StatusNotFound, "触发器不存在或者未激活")
+		c.String(http.StatusNotFound, ErrNotFoundTriggerOrInactive.Error())
 		return
 	}
 	rb, err := service.TriggerWeb(c.Request.Context(), tt, secret)

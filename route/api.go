@@ -1,7 +1,6 @@
 package route
 
 import (
-	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -15,12 +14,6 @@ import (
 	"github.com/gokins/gokins/util"
 	"gopkg.in/yaml.v3"
 )
-
-// ErrBuildEmpty is returned when a build request has a nil body.
-var ErrBuildEmpty = errors.New("build is empty")
-
-// ErrStagesEmpty is returned when a build has no stages defined.
-var ErrStagesEmpty = errors.New("stages is empty")
 
 type ApiController struct{}
 
