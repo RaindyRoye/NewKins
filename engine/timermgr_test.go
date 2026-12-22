@@ -289,3 +289,126 @@ func TestTimerEngineConcurrentReadsAndWrites(t *testing.T) {
 
 	wg.Wait()
 }
+
+func TestTimerEngineStop(t *testing.T) {
+	te := &TimerEngine{
+		tasks:  make(map[string]*timerExec),
+		stopCh: make(chan struct{}),
+	}
+
+	// Stop should be safe to call multiple times
+	te.Stop()
+
+	// Verify the channel is closed
+	select {
+	case <-te.stopCh:
+		// Expected: channel is closed
+	default:
+		t.Fatal("expected stopCh to be closed after Stop()")
+	}
+
+	// Call Stop again - should not panic
+	te.Stop()
+}
+
+func TestTimerEngineStopNilChannel(t *testing.T) {
+	te := &TimerEngine{
+		tasks:  make(map[string]*timerExec),
+		stopCh: nil,
+	}
+
+	// Should not panic when stopCh is nil
+	defer func() {
+		if r := recover(); r != nil {
+			t.Fatalf("Stop() panicked with nil stopCh: %v", r)
+		}
+	}()
+	te.Stop()
+}
+
+func TestTimerEngineWake(t *testing.T) {
+	te := &TimerEngine{
+		tasks:  make(map[string]*timerExec),
+		wakeCh: make(chan struct{}, 1),
+	}
+
+	// Wake should send a non-blocking signal
+	te.wake()
+
+	// Verify the signal was received
+	select {
+	case <-te.wakeCh:
+		// Expected: signal received
+	default:
+		t.Fatal("expected wakeCh to receive signal after wake()")
+	}
+}
+
+func TestTimerEngineWakeNonBlocking(t *testing.T) {
+	te := &TimerEngine{
+		tasks:  make(map[string]*timerExec),
+		wakeCh: make(chan struct{}, 1),
+	}
+
+	// Fill the channel
+	te.wakeCh <- struct{}{}
+
+	// Wake should not block even when channel is full
+	done := make(chan struct{})
+	go func() {
+		te.wake()
+		close(done)
+	}()
+
+	select {
+	case <-done:
+		// Expected: wake() returned immediately
+	case <-time.After(100 * time.Millisecond):
+		t.Fatal("wake() blocked when channel was full")
+	}
+}
+
+func TestTimerEngineWakeNilChannel(t *testing.T) {
+	te := &TimerEngine{
+		tasks:  make(map[string]*timerExec),
+		wakeCh: nil,
+	}
+
+	// Should not panic when wakeCh is nil
+	defer func() {
+		if r := recover(); r != nil {
+			t.Fatalf("wake() panicked with nil wakeCh: %v", r)
+		}
+	}()
+	te.wake()
+}
+
+func TestTimerEngineConcurrentStopAndWake(t *testing.T) {
+	te := &TimerEngine{
+		tasks:  make(map[string]*timerExec),
+		wakeCh: make(chan struct{}, 1),
+		stopCh: make(chan struct{}),
+	}
+
+	var wg sync.WaitGroup
+
+	// Multiple goroutines calling Stop
+	for i := 0; i < 10; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			te.Stop()
+		}()
+	}
+
+	// Multiple goroutines calling wake
+	for i := 0; i < 10; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			te.wake()
+		}()
+	}
+
+	wg.Wait()
+}

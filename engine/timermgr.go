@@ -15,9 +15,22 @@ import (
 	"github.com/sirupsen/logrus"
 )
 
+// timerTickInterval controls how often the TimerEngine run loop fires.
+// It is a variable (not a constant) so tests can override it.
+var timerTickInterval = time.Second
+
 type TimerEngine struct {
 	tasklk sync.RWMutex
 	tasks  map[string]*timerExec
+
+	// wakeCh is a buffered channel used to notify the run loop that new
+	// work has been enqueued (e.g. via Refresh). Buffered with capacity 1
+	// so that callers never block even if the run loop is busy processing.
+	wakeCh chan struct{}
+	// stopCh is closed by Stop to signal the run loop to exit immediately.
+	stopCh chan struct{}
+	// stopOnce ensures Stop is idempotent and safe to call multiple times.
+	stopOnce sync.Once
 }
 type timerExec struct {
 	tt   *model.TTrigger
@@ -28,17 +41,52 @@ type timerExec struct {
 
 func StartTimerEngine() *TimerEngine {
 	c := &TimerEngine{
-		tasks: make(map[string]*timerExec),
+		tasks:  make(map[string]*timerExec),
+		wakeCh: make(chan struct{}, 1),
+		stopCh: make(chan struct{}),
 	}
 	go func() {
 		defer util.RecoverLog("TimerEngine.main")
 		c.refresh()
+		ticker := time.NewTicker(timerTickInterval)
+		defer ticker.Stop()
 		for comm.Ctx.Err() == nil {
+			select {
+			case <-c.stopCh:
+				return
+			case <-c.wakeCh:
+				// Drain any pending notification to avoid stale signals
+				select {
+				case <-c.wakeCh:
+				default:
+				}
+			case <-ticker.C:
+			}
 			c.run()
-			time.Sleep(time.Millisecond * 10)
 		}
 	}()
 	return c
+}
+
+// Stop signals the run loop to exit. Safe to call multiple times from
+// concurrent goroutines.
+func (c *TimerEngine) Stop() {
+	if c.stopCh != nil {
+		c.stopOnce.Do(func() {
+			close(c.stopCh)
+		})
+	}
+}
+
+// wake sends a non-blocking signal to the run loop to process pending
+// timers immediately instead of waiting for the next tick.
+func (c *TimerEngine) wake() {
+	if c.wakeCh != nil {
+		select {
+		case c.wakeCh <- struct{}{}:
+		default:
+		}
+	}
 }
 func (c *TimerEngine) run() {
 	defer util.RecoverLog("TimerEngine.run")
@@ -193,7 +241,13 @@ func (c *TimerEngine) Refresh(tmrid string) error {
 		c.Delete(tmrid)
 		return fmt.Errorf("trigger %s not found or disabled: %w", tmrid, ErrBuildNotFound)
 	}
-	return c.resetOne(tmr)
+	err = c.resetOne(tmr)
+	if err != nil {
+		return err
+	}
+	// Wake the run loop to process the new/updated timer immediately
+	c.wake()
+	return nil
 }
 func (c *TimerEngine) Delete(tmrid string) {
 	c.tasklk.Lock()
