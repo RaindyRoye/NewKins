@@ -77,7 +77,7 @@ func (RuntimeController) stages(c *gin.Context, m *hbtp.Map) {
 			for _, step := range spls {
 				if step.Id != "" {
 					if err := json.Unmarshal([]byte(step.Waits), &step.Waitings); err != nil {
-						logrus.Warnf("runtime: unmarshal step waits (step=%s): %v", step.Id, err)
+						logrus.WithError(err).WithField("stepId", step.Id).Warn("Runtime: unmarshal step waits failed")
 					}
 					v.Stepids = append(v.Stepids, step.Id)
 					steps[step.Id] = step

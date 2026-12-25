@@ -137,7 +137,7 @@ func (c *BuildTask) run() {
 	c.build.Status = common.BuildStatusPreparation
 	err = c.getRepo()
 	if err != nil {
-		logrus.Errorf("clone repo err:%v", err)
+		logrus.WithError(err).Error("BuildTask.run: failed to clone repo")
 		c.status(common.BuildStatusError, fmt.Errorf("clone repository: %w", err).Error(), common.BuildEventGetRepo)
 		return
 	}
@@ -149,7 +149,7 @@ func (c *BuildTask) run() {
 		}
 	}
 	c.updateBuild(c.build)
-	logrus.Debugf("BuildTask run build:%s,pgss:%d", c.build.Id, c.workpgss)
+	logrus.WithField("buildId", c.build.Id).WithField("progress", c.workpgss).Debug("BuildTask.run: started")
 	c.workpgss = 100
 	for _, v := range c.build.Stages {
 		c.runStage(v)
@@ -164,7 +164,7 @@ func (c *BuildTask) runStage(stage *runtime.Stage) {
 	defer func() {
 		stage.Finished = time.Now()
 		c.updateStage(stage)
-		logrus.Debugf("stage %s end!!!", stage.Name)
+		logrus.WithField("stageName", stage.Name).Debug("BuildTask.runStage: completed")
 		util.RecoverLog("BuildTask.runStage")
 	}()
 	stage.Started = time.Now()
@@ -288,7 +288,7 @@ func (c *BuildTask) runStep(stage *taskStage, job *jobSync) {
 		job.status(common.BuildStatusError, fmt.Sprintf("command run err:%v", err))
 		return
 	}
-	logrus.Debugf("BuildTask put step:%s", job.step.Name)
+	logrus.WithField("stepName", job.step.Name).Debug("BuildTask.runStep: dispatched to job engine")
 	// Use the task's own context (with timeout) instead of the global comm.Ctx
 	// so that the polling loop respects the build deadline.
 	for c.ctx.Err() == nil {
@@ -337,7 +337,7 @@ func (c *BuildTask) Write(bts []byte) (n int, err error) {
 			}
 		}
 	}
-	logrus.Debugf("BuildTask git log: %s", line)
+	logrus.WithField("line", line).Debug("BuildTask.gitWrite: output")
 	return ln, nil
 }
 func (c *BuildTask) gitClone(ctx context.Context, clonePath string, repo *runtime.Repository) error {
@@ -359,10 +359,10 @@ func (c *BuildTask) gitClone(ctx context.Context, clonePath string, repo *runtim
 		}
 	}
 	if repo.Sha != "" && !plumbing.IsHash(repo.Sha) {
-		logrus.Debugf("gitClone plumbing.IsHash:%s,refname up:%s=>%s", repo.Sha, gc.ReferenceName, plumbing.NewBranchReferenceName(repo.Sha))
+		logrus.WithField("sha", repo.Sha).WithField("fromRef", gc.ReferenceName.String()).WithField("toRef", plumbing.NewBranchReferenceName(repo.Sha).String()).Debug("BuildTask.gitClone: branch reference override")
 		gc.ReferenceName = plumbing.NewBranchReferenceName(repo.Sha)
 	}
-	logrus.Debugf("gitClone : clone url: %s, sha: %s => %s", repo.CloneURL, repo.Sha, clonePath)
+	logrus.WithField("url", repo.CloneURL).WithField("sha", repo.Sha).WithField("path", clonePath).Debug("BuildTask.gitClone: cloning repository")
 	repository, err := util.CloneRepo(clonePath, gc, ctx)
 	if err != nil {
 		return fmt.Errorf("cloneRepo err: %w", err)

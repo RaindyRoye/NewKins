@@ -22,7 +22,7 @@ func FindParamCtx(ctx context.Context, key string) (*model.TParam, bool) {
 	e := &model.TParam{}
 	ok, err := comm.Db.Context(ctx).Where("name=?", key).Get(e)
 	if err != nil {
-		logrus.Errorf("FindParam(%s) err:%v", key, err)
+		logrus.WithError(err).WithField("key", key).Error("FindParam: query failed")
 	}
 	return e, ok
 }
@@ -129,7 +129,7 @@ func GetsParamCacheCtx(ctx context.Context, key string, data any, outm ...time.D
 		return fmt.Errorf("GetsParamCache(%q): %w", key, err)
 	}
 	if errs := comm.CacheSets(key, data, outm...); errs != nil {
-		logrus.Errorf("GetsParamCache.CacheSets(%s) err:%v", key, errs)
+		logrus.WithError(errs).WithField("key", key).Error("GetsParamCache: cache write failed")
 	}
 	return nil
 }

@@ -40,7 +40,7 @@ func Start() error {
 		defer util.RecoverLog("shell runner goroutine")
 		err := Mgr.shellRun.Run(comm.Ctx)
 		if err != nil {
-			logrus.Errorf("runner err:%v", err)
+			logrus.WithError(err).Error("Engine.Start: runner failed")
 		}
 	}()
 

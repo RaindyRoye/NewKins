@@ -85,7 +85,7 @@ func (c *BuildEngine) init() {
 	session := comm.Db.NewSession()
 	defer func() { _ = session.Close() }()
 	if err := session.Begin(); err != nil {
-		logrus.Errorf("BuildEngine init: failed to begin transaction: %v", err)
+		logrus.WithError(err).Error("BuildEngine.init: failed to begin transaction")
 		return
 	}
 
@@ -94,7 +94,7 @@ func (c *BuildEngine) init() {
 		"UPDATE `t_build` SET `status`=?, `error`=? WHERE `status`!=? AND `status`!=? AND `status`!=?",
 		common.BuildStatusCancel, cont, common.BuildStatusOk, common.BuildStatusError, common.BuildStatusCancel,
 	); err != nil {
-		logrus.Errorf("BuildEngine init: failed to cancel pending builds: %v", err)
+		logrus.WithError(err).Error("BuildEngine.init: failed to cancel pending builds")
 		_ = session.Rollback()
 		return
 	}
@@ -104,7 +104,7 @@ func (c *BuildEngine) init() {
 		"UPDATE `t_stage` SET `status`=?, `error`=? WHERE `status`!=? AND `status`!=? AND `status`!=?",
 		common.BuildStatusCancel, cont, common.BuildStatusOk, common.BuildStatusError, common.BuildStatusCancel,
 	); err != nil {
-		logrus.Errorf("BuildEngine init: failed to cancel pending stages: %v", err)
+		logrus.WithError(err).Error("BuildEngine.init: failed to cancel pending stages")
 		_ = session.Rollback()
 		return
 	}
@@ -114,7 +114,7 @@ func (c *BuildEngine) init() {
 		"UPDATE `t_step` SET `status`=?, `error`=? WHERE `status`!=? AND `status`!=? AND `status`!=?",
 		common.BuildStatusCancel, cont, common.BuildStatusOk, common.BuildStatusError, common.BuildStatusCancel,
 	); err != nil {
-		logrus.Errorf("BuildEngine init: failed to cancel pending steps: %v", err)
+		logrus.WithError(err).Error("BuildEngine.init: failed to cancel pending steps")
 		_ = session.Rollback()
 		return
 	}
@@ -124,13 +124,12 @@ func (c *BuildEngine) init() {
 		"UPDATE `t_cmd_line` SET `status`=? WHERE `status`!=? AND `status`!=? AND `status`!=?",
 		common.BuildStatusCancel, common.BuildStatusOk, common.BuildStatusError, common.BuildStatusCancel,
 	); err != nil {
-		logrus.Errorf("BuildEngine init: failed to cancel pending cmd lines: %v", err)
+		logrus.WithError(err).Error("BuildEngine.init: failed to cancel pending cmd lines")
 		_ = session.Rollback()
 		return
 	}
-
 	if err := session.Commit(); err != nil {
-		logrus.Errorf("BuildEngine init: failed to commit transaction: %v", err)
+		logrus.WithError(err).Error("BuildEngine.init: failed to commit transaction")
 		_ = session.Rollback()
 	}
 }

@@ -44,13 +44,13 @@ func TestRecoverLog_StringPanic(t *testing.T) {
 
 	// Should have log output
 	logOutput := buf.String()
-	if !strings.Contains(logOutput, "test-string-panic panic:") {
-		t.Errorf("Log should contain label and panic keyword, got: %s", logOutput)
+	if !strings.Contains(logOutput, "test-string-panic") {
+		t.Errorf("Log should contain label, got: %s", logOutput)
 	}
 	if !strings.Contains(logOutput, "test error message") {
 		t.Errorf("Log should contain panic message, got: %s", logOutput)
 	}
-	if !strings.Contains(logOutput, "stack:") {
+	if !strings.Contains(logOutput, "stack=") {
 		t.Errorf("Log should contain stack trace, got: %s", logOutput)
 	}
 }
@@ -71,13 +71,13 @@ func TestRecoverLog_ErrorPanic(t *testing.T) {
 
 	// Should have log output
 	logOutput := buf.String()
-	if !strings.Contains(logOutput, "test-error-panic panic:") {
-		t.Errorf("Log should contain label and panic keyword, got: %s", logOutput)
+	if !strings.Contains(logOutput, "test-error-panic") {
+		t.Errorf("Log should contain label, got: %s", logOutput)
 	}
 	if !strings.Contains(logOutput, "test error") {
 		t.Errorf("Log should contain error message, got: %s", logOutput)
 	}
-	if !strings.Contains(logOutput, "stack:") {
+	if !strings.Contains(logOutput, "stack=") {
 		t.Errorf("Log should contain stack trace, got: %s", logOutput)
 	}
 }
@@ -97,10 +97,10 @@ func TestRecoverLog_NilPanic(t *testing.T) {
 
 	// Should have log output - Go 1.21+ treats panic(nil) as a special error
 	logOutput := buf.String()
-	if !strings.Contains(logOutput, "test-nil-panic panic:") {
-		t.Errorf("Log should contain label and panic keyword, got: %s", logOutput)
+	if !strings.Contains(logOutput, "test-nil-panic") {
+		t.Errorf("Log should contain label, got: %s", logOutput)
 	}
-	if !strings.Contains(logOutput, "stack:") {
+	if !strings.Contains(logOutput, "stack=") {
 		t.Errorf("Log should contain stack trace, got: %s", logOutput)
 	}
 }
@@ -120,13 +120,13 @@ func TestRecoverLog_IntPanic(t *testing.T) {
 
 	// Should have log output
 	logOutput := buf.String()
-	if !strings.Contains(logOutput, "test-int-panic panic:") {
-		t.Errorf("Log should contain label and panic keyword, got: %s", logOutput)
+	if !strings.Contains(logOutput, "test-int-panic") {
+		t.Errorf("Log should contain label, got: %s", logOutput)
 	}
 	if !strings.Contains(logOutput, "42") {
 		t.Errorf("Log should contain panic value, got: %s", logOutput)
 	}
-	if !strings.Contains(logOutput, "stack:") {
+	if !strings.Contains(logOutput, "stack=") {
 		t.Errorf("Log should contain stack trace, got: %s", logOutput)
 	}
 }
@@ -170,8 +170,6 @@ func TestRecoverResult_StringPanic(t *testing.T) {
 		t.Errorf("Error should contain panic message, got: %v", err)
 	}
 }
-
-// TestRecoverResult_ErrorPanic verifies that RecoverResult correctly handles an error type panic
 func TestRecoverResult_ErrorPanic(t *testing.T) {
 	// Capture log output
 	var buf bytes.Buffer

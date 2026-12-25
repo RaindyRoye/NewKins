@@ -23,20 +23,20 @@ func UpMysqlMigrate(ul string) error {
 	}
 	db, err := sql.Open("mysql", ul)
 	if err != nil {
-		logrus.Errorf("mysql open db error: %v", err)
+		logrus.WithError(err).Error("Mysql: failed to open db")
 		return fmt.Errorf("open mysql database: %w", err)
 	}
 	defer func() { _ = db.Close() }()
 	err = db.PingContext(context.Background())
 	if err != nil {
-		logrus.Errorf("mysql ping failed: %v", err)
+		logrus.WithError(err).Error("Mysql: ping failed")
 		return fmt.Errorf("ping mysql database: %w", err)
 	}
 
 	// Run migrations
 	driver, err := mysql.WithInstance(db, &mysql.Config{})
 	if err != nil {
-		logrus.Errorf("mysql migration driver error: %v", err)
+		logrus.WithError(err).Error("Mysql: migration driver error")
 		return fmt.Errorf("init mysql migration driver: %w", err)
 	}
 	defer func() { _ = driver.Close() }()
@@ -77,20 +77,20 @@ func UpPostgresMigrate(ul string) error {
 	}
 	db, err := sql.Open("postgres", ul)
 	if err != nil {
-		logrus.Errorf("postgres open db error: %v", err)
+		logrus.WithError(err).Error("Postgres: failed to open db")
 		return fmt.Errorf("open postgres database: %w", err)
 	}
 	defer func() { _ = db.Close() }()
 	err = db.PingContext(context.Background())
 	if err != nil {
-		logrus.Errorf("postgres ping failed: %v", err)
+		logrus.WithError(err).Error("Postgres: ping failed")
 		return fmt.Errorf("ping postgres database: %w", err)
 	}
 
 	// Run migrations
 	driver, err := postgres.WithInstance(db, &postgres.Config{})
 	if err != nil {
-		logrus.Errorf("postgres migration driver error: %v", err)
+		logrus.WithError(err).Error("Postgres: migration driver error")
 		return fmt.Errorf("init postgres migration driver: %w", err)
 	}
 	defer func() { _ = driver.Close() }()
@@ -130,20 +130,20 @@ func UpSqliteMigrate(ul string) error {
 	}
 	db, err := sql.Open("sqlite3", ul)
 	if err != nil {
-		logrus.Errorf("sqlite open db error: %v", err)
+		logrus.WithError(err).Error("Sqlite: failed to open db")
 		return fmt.Errorf("open sqlite database: %w", err)
 	}
 	defer func() { _ = db.Close() }()
 	err = db.PingContext(context.Background())
 	if err != nil {
-		logrus.Errorf("sqlite ping failed: %v", err)
+		logrus.WithError(err).Error("Sqlite: ping failed")
 		return fmt.Errorf("ping sqlite database: %w", err)
 	}
 
 	// Run migrations
 	driver, err := sqlite3.WithInstance(db, &sqlite3.Config{})
 	if err != nil {
-		logrus.Errorf("sqlite migration driver error: %v", err)
+		logrus.WithError(err).Error("Sqlite: migration driver error")
 		return fmt.Errorf("init sqlite migration driver: %w", err)
 	}
 	defer func() { _ = driver.Close() }()

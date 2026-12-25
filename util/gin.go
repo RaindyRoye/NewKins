@@ -51,7 +51,7 @@ func GinReqParseJson(fn any) gin.HandlerFunc {
 				if argtr.Kind() == reflect.Struct || argtr.Kind() == reflect.Map {
 					argv := reflect.New(argtr)
 					if err := c.BindJSON(argv.Interface()); err != nil {
-						logrus.Warnf("params bind error at arg %d: %v", i, err)
+						logrus.WithError(err).WithField("argIndex", i).Warn("Gin: params bind error")
 						c.String(http.StatusBadRequest, fmt.Sprintf("invalid request body for parameter %d", i))
 						return
 					}
@@ -65,8 +65,8 @@ func GinReqParseJson(fn any) gin.HandlerFunc {
 		}
 		defer func() {
 			if err := recover(); err != nil {
-				logrus.Errorf("router panic:%+v", err)
-				logrus.Errorf("router stack:%s", string(debug.Stack()))
+				logrus.WithField("panic", err).Error("Gin: router panic")
+				logrus.WithField("stack", string(debug.Stack())).Error("Gin: router stack")
 				c.String(http.StatusInternalServerError, "internal server error")
 			}
 		}()
@@ -79,7 +79,7 @@ func GinReqParseJson(fn any) gin.HandlerFunc {
 // can be provided to give more information in the server logs.
 // This prevents leaking internal details (DB schemas, SQL queries, etc.) to clients.
 func RespInternalErr(c *gin.Context, msg string, err error) {
-	logrus.Errorf("[route] %s: %v", msg, err)
+	logrus.WithError(err).WithField("message", msg).Error("Gin: route error")
 	c.String(http.StatusInternalServerError, "internal server error")
 }
 
@@ -87,7 +87,7 @@ func RespInternalErr(c *gin.Context, msg string, err error) {
 // full error details server-side. Use this when the error message is safe to
 // show to the client (e.g., validation errors, business logic errors).
 func RespErr(c *gin.Context, statusCode int, msg string, err error) {
-	logrus.Errorf("[route] %s: %v", msg, err)
+	logrus.WithError(err).WithField("message", msg).Error("Gin: route error")
 	c.String(statusCode, msg)
 }
 
@@ -107,8 +107,8 @@ func RecoverResult(errp *error, label string) {
 	if r == nil {
 		return
 	}
-	logrus.Warnf("%s panic: %+v", label, r)
-	logrus.Warnf("%s stack:\n%s", label, string(debug.Stack()))
+	logrus.WithField("label", label).WithField("panic", r).Warn("Recover: panic caught")
+	logrus.WithField("label", label).WithField("stack", string(debug.Stack())).Warn("Recover: stack trace")
 	if e, ok := r.(error); ok {
 		*errp = fmt.Errorf("%s: panic: %w", label, e)
 	} else {
@@ -132,8 +132,8 @@ func RecoverLog(label string) {
 	if r == nil {
 		return
 	}
-	logrus.Warnf("%s panic: %+v", label, r)
-	logrus.Warnf("%s stack:\n%s", label, string(debug.Stack()))
+	logrus.WithField("label", label).WithField("panic", r).Warn("Recover: panic caught")
+	logrus.WithField("label", label).WithField("stack", string(debug.Stack())).Warn("Recover: stack trace")
 }
 
 // Middleware functions have been moved to pkg/middleware for better separation of concerns.

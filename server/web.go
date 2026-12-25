@@ -78,7 +78,7 @@ func runWeb() {
 	errCh := make(chan error, 1)
 	go func() {
 		defer util.RecoverLog("Web.ListenAndServe")
-		logrus.Infof("Web server listening on %s", comm.WebHost)
+		logrus.WithField("host", comm.WebHost).Info("Web: server started")
 		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			errCh <- err
 		}
@@ -92,11 +92,11 @@ func runWeb() {
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
 		defer cancel()
 		if err := srv.Shutdown(shutdownCtx); err != nil {
-			logrus.Errorf("Web server forced shutdown: %v", err)
+			logrus.WithError(err).Error("Web: forced shutdown")
 		}
 	case err := <-errCh:
 		if err != nil {
-			logrus.Errorf("Web err:%v", err)
+			logrus.WithError(err).Error("Web: error")
 		}
 	}
 
@@ -133,7 +133,7 @@ func regApi() {
 			pprofGroup.GET("/mutex", gin.WrapH(pprof.Handler("mutex")))
 			pprofGroup.GET("/threadcreate", gin.WrapH(pprof.Handler("threadcreate")))
 		}
-		logrus.Infof("pprof profiling endpoints enabled at /debug/pprof (debug=%v, config=%v)", core.Debug, comm.Cfg.Server.EnablePprof)
+		logrus.WithField("debug", core.Debug).WithField("config", comm.Cfg.Server.EnablePprof).Info("Web: pprof endpoints enabled")
 	}
 	// Health check endpoints
 	comm.WebEgn.GET("/healthz", func(c *gin.Context) {

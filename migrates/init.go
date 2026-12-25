@@ -45,14 +45,14 @@ func InitMysqlMigrate(host, dbs, user, pass string) (wait bool, rtul string, err
 			host)
 		db, err = sql.Open("mysql", uls)
 		if err != nil {
-			logrus.Errorf("InitMysqlMigrate: open dbs err: %v", err)
+			logrus.WithError(err).Error("InitMysqlMigrate: failed to open dbs")
 			errs = fmt.Errorf("open database: %w", err)
 			return
 		}
 		defer func() { _ = db.Close() }()
 		_, err = db.ExecContext(ctx, fmt.Sprintf("CREATE DATABASE `%s` DEFAULT CHARACTER SET utf8mb4;", dbs))
 		if err != nil {
-			logrus.Errorf("InitMysqlMigrate: create dbs err: %v", err)
+			logrus.WithError(err).Error("InitMysqlMigrate: failed to create dbs")
 			errs = fmt.Errorf("create database %q: %w", dbs, err)
 			return
 		}
@@ -69,7 +69,7 @@ func InitMysqlMigrate(host, dbs, user, pass string) (wait bool, rtul string, err
 	// Run migrations
 	driver, err := mysql.WithInstance(db, &mysql.Config{})
 	if err != nil {
-		logrus.Errorf("InitMysqlMigrate: could not start sql migration: %v", err)
+		logrus.WithError(err).Error("InitMysqlMigrate: sql migration failed")
 		errs = fmt.Errorf("init mysql migration driver: %w", err)
 		return
 	}
@@ -120,7 +120,7 @@ func InitSqliteMigrate() (rtul string, errs error) {
 	// Run migrations
 	driver, err := sqlite3.WithInstance(db, &sqlite3.Config{})
 	if err != nil {
-		logrus.Errorf("InitSqliteMigrate: could not start sql migration: %v", err)
+		logrus.WithError(err).Error("InitSqliteMigrate: sql migration failed")
 		errs = fmt.Errorf("init sqlite migration driver: %w", err)
 		return
 	}
@@ -184,7 +184,7 @@ func InitPostgresMigrate(host, dbs, user, pass string) (wait bool, rtul string, 
 	// Run migrations
 	driver, err := postgres.WithInstance(db, &postgres.Config{})
 	if err != nil {
-		logrus.Errorf("InitPostgresMigrate: could not start sql migration: %v", err)
+		logrus.WithError(err).Error("InitPostgresMigrate: sql migration failed")
 		errs = fmt.Errorf("init postgres migration driver: %w", err)
 		return
 	}

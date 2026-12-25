@@ -99,15 +99,15 @@ func (OrgController) list(c *gin.Context, m *hbtp.Map) {
 	}
 	pipeCounts, err := service.BatchOrgPipeCounts(ctx, orgIds)
 	if err != nil {
-		logrus.Warnf("org list: batch pipe counts: %v", err)
+		logrus.WithError(err).Warn("Org: batch pipe counts failed")
 	}
 	userCounts, err := service.BatchOrgUserCounts(ctx, orgIds)
 	if err != nil {
-		logrus.Warnf("org list: batch user counts: %v", err)
+		logrus.WithError(err).Warn("Org: batch user counts failed")
 	}
 	users, err := service.BatchGetUsers(ctx, uids)
 	if err != nil {
-		logrus.Warnf("org list: batch get users: %v", err)
+		logrus.WithError(err).Warn("Org: batch get users failed")
 	}
 	for _, v := range ls {
 		if usr, ok := users[v.Uid]; ok {
@@ -400,7 +400,7 @@ func (OrgController) userRm(c *gin.Context, m *hbtp.Map) {
 	ne := &model.TUserOrg{}
 	ok, err := comm.Db.Context(ctx).Where("uid=? and org_id=?", usr.Id, perm.Org().Id).Get(ne)
 	if err != nil {
-		logrus.Warnf("org removeMember: query user org (uid=%s, org=%s): %v", usr.Id, perm.Org().Id, err)
+		logrus.WithError(err).WithField("userId", usr.Id).WithField("orgId", perm.Org().Id).Warn("Org: query user org failed")
 	}
 	if !ok {
 		c.String(http.StatusNotFound, "not found user org")

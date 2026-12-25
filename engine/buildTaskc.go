@@ -218,7 +218,7 @@ func (c *BuildTask) genRunjob(stage *runtime.Stage, job *jobSync) (rterr error) 
 		_, err = comm.Db.Context(c.taskCtx()).InsertOne(cmd)
 		if err != nil {
 			if _, delErr := comm.Db.Context(c.taskCtx()).Where("build_id=? and step_id=?", cmd.BuildId, cmd.StepId).Delete(cmd); delErr != nil {
-				logrus.Errorf("appendcmds: failed to cleanup cmd after insert error: %v", delErr)
+				logrus.WithError(delErr).Error("BuildTask.genRunjob: failed to cleanup cmd after insert error")
 			}
 			return fmt.Errorf("insert cmd %s: %w", cmd.Id, err)
 		}
@@ -230,7 +230,7 @@ func (c *BuildTask) appendcmds(runjb *runners.RunJob, conts string) {
 		Id:    utils.NewXid(),
 		Conts: conts,
 	}
-	logrus.Debugf("append cmd(%d)-%s", len(runjb.Commands), m.Conts)
+	logrus.WithField("commandIndex", len(runjb.Commands)).WithField("content", m.Conts).Debug("BuildTask.appendcmds: added command")
 	// job.Commands[m.Id] = m
 	runjb.Commands = append(runjb.Commands, m)
 }

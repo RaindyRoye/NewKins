@@ -26,13 +26,13 @@ func GetIdOrAidCtx(ctx context.Context, id any, e any) bool {
 	}
 	ok, err := comm.Db.Context(ctx).Where("id=?", id).Get(e)
 	if err != nil {
-		logrus.Errorf("GetIdOrAid(id=%v) query error: %v", id, err)
+		logrus.WithError(err).WithField("id", id).Error("GetIdOrAid: id query failed")
 		return false
 	}
 	if !ok {
 		ok, err = comm.Db.Context(ctx).Where("aid=?", id).Get(e)
 		if err != nil {
-			logrus.Errorf("GetIdOrAid(aid=%v) fallback query error: %v", id, err)
+			logrus.WithError(err).WithField("aid", id).Error("GetIdOrAid: aid fallback query failed")
 			return false
 		}
 	}

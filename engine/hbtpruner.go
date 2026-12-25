@@ -28,7 +28,7 @@ func (HbtpRunner) AuthFun() hbtp.AuthFun {
 		}
 		signs := utils.Md5String(cmds + random + times + comm.Cfg.Server.Secret)
 		if sign != signs {
-			logrus.Warnf("hbtp runner auth failed: signature mismatch for command %q", cmds)
+			logrus.WithField("command", cmds).Warn("HbtpRunner.AuthFun: signature mismatch")
 			_ = c.ResString(hbtp.ResStatusAuth, "authentication failed")
 			return false
 		}

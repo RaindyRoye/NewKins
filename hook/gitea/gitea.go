@@ -21,7 +21,7 @@ import (
 
 func Parse(req *http.Request, secret string) (wb hook.WebHook, err error) {
 	defer util.RecoverResult(&err, "gitea.Parse")
-	logrus.Debugf("Gitea Parse ~")
+	logrus.Debug("GiteaHook: parsing webhook")
 	data, err := io.ReadAll(
 		io.LimitReader(req.Body, hook.MaxWebhookBodySize),
 	)
@@ -43,7 +43,7 @@ func Parse(req *http.Request, secret string) (wb hook.WebHook, err error) {
 	}
 	sig := req.Header.Get("X-Gitea-Signature")
 	if !validatePrefix(data, []byte(secret), sig) {
-		logrus.Debugf("Gitea validatePrefix failed")
+		logrus.Debug("GiteaHook: prefix validation failed")
 		return wb, hook.ErrSecretValidationFailed
 	}
 	return wb, nil

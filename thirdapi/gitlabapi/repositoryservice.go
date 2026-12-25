@@ -24,7 +24,7 @@ func (s *RepositoryService) GetRepos(ctx context.Context, accessToken, username,
 	if err != nil {
 		return nil, fmt.Errorf("gitlab GetRepos: parse URL: %w", err)
 	}
-	logrus.Debugf("Gitlab Api GetRepos url : %v", parse.String())
+	logrus.WithField("url", parse.String()).Debug("GitlabApi: GetRepos request")
 	req, err := http.NewRequestWithContext(ctx, "GET", parse.String(), nil)
 	if err != nil {
 		return nil, fmt.Errorf("gitlab GetRepos: create request: %w", err)
@@ -74,7 +74,7 @@ func (s *RepositoryService) DeleteHooks(ctx context.Context, accessToken, owner,
 		return fmt.Errorf("gitlab DeleteHooks: create request: %w", err)
 	}
 	request.Header.Set("Authorization", "Bearer "+accessToken)
-	logrus.Debugf("Gitlab Api DeleteHooks url : %v", parse)
+	logrus.WithField("url", parse).Debug("GitlabApi: DeleteHooks request")
 	resp, err := s.client.HttpClient.Do(request)
 	if err != nil {
 		return fmt.Errorf("gitlab DeleteHooks: HTTP request: %w", err)
@@ -104,16 +104,16 @@ func (s *RepositoryService) CreateWebHooks(ctx context.Context, accessToken, own
 	if err != nil {
 		return nil, fmt.Errorf("gitlab CreateWebHooks: parse URL: %w", err)
 	}
-	logrus.Debugf("Gitlab Api CreateWebHooks url : %v", parse)
+	logrus.WithField("url", parse).Debug("GitlabApi: CreateWebHooks request")
 	m := map[string]any{}
 	m["url"] = backURL
 	m["token"] = password
-	logrus.Infof("gitlab CreateWebHooks backURL : %s", backURL)
+	logrus.WithField("backURL", backURL).Info("GitlabApi: CreateWebHooks callback URL")
 	marshal, err := json.Marshal(m)
 	if err != nil {
 		return nil, fmt.Errorf("gitlab CreateWebHooks: marshal request body: %w", err)
 	}
-	logrus.Infof("gitlab CreateWebHooks json : %s", string(marshal))
+	logrus.WithField("payload", string(marshal)).Info("GitlabApi: CreateWebHooks payload")
 	request, err := http.NewRequestWithContext(ctx, "POST", parse.String(), bytes.NewBuffer(marshal))
 	if err != nil {
 		return nil, fmt.Errorf("gitlab CreateWebHooks: create request: %w", err)
@@ -147,7 +147,7 @@ func (s *RepositoryService) GetRepoBranches(ctx context.Context, accessToken, ow
 	if err != nil {
 		return nil, fmt.Errorf("gitlab GetRepoBranches: parse URL: %w", err)
 	}
-	logrus.Debugf("Gitlab Api GetRepoBranches url : %v", parse)
+	logrus.WithField("url", parse).Debug("GitlabApi: GetRepoBranches request")
 	req, err := http.NewRequestWithContext(ctx, "GET", parse.String(), nil)
 	if err != nil {
 		return nil, fmt.Errorf("gitlab GetRepoBranches: create request: %w", err)
@@ -180,7 +180,7 @@ func (s *RepositoryService) GetWebHooks(ctx context.Context, accessToken, owner,
 	if err != nil {
 		return nil, fmt.Errorf("gitlab GetWebHooks: parse URL: %w", err)
 	}
-	logrus.Debugf("Gitlab Api GetWebHooks url : %v", parse)
+	logrus.WithField("url", parse).Debug("GitlabApi: GetWebHooks request")
 	req, err := http.NewRequestWithContext(ctx, "GET", parse.String(), nil)
 	if err != nil {
 		return nil, fmt.Errorf("gitlab GetWebHooks: create request: %w", err)

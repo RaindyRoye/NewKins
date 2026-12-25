@@ -37,7 +37,7 @@ func (LoginController) info(c *gin.Context) {
 	if ok {
 		usrs := &model.TUser{}
 		if err := utils.Struct2Struct(usrs, usr); err != nil {
-			logrus.Warnf("login info: struct2struct user: %v", err)
+			logrus.WithError(err).Warn("Login: struct2struct failed")
 		}
 		rt["user"] = usrs
 		info, _ := service.GetUserInfoCtx(c.Request.Context(), usrs.Id)
@@ -94,6 +94,6 @@ func (LoginController) login(c *gin.Context, m *bean.LoginReq) {
 
 	usr.LoginTime = time.Now()
 	if _, err := comm.Db.Context(c.Request.Context()).Cols("login_time").Where("id=?", usr.Id).Update(usr); err != nil {
-		logrus.Errorf("login: failed to update login time for user %s: %v", usr.Id, err)
+		logrus.WithError(err).WithField("userId", usr.Id).Error("Login: failed to update login time")
 	}
 }

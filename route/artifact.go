@@ -344,7 +344,7 @@ func (ArtifactController) versionInfos(c *gin.Context, m *hbtp.Map) {
 	if err != nil {
 		// c.String(511, "Files is err")
 		// return
-		logrus.Debugf("files err:%v", err)
+		logrus.WithError(err).Debug("Artifact: files query error")
 	}
 	c.JSON(http.StatusOK, hbtp.Map{
 		"info": artv,

@@ -37,7 +37,7 @@ func (s *RepositoryService) GetRepos(ctx context.Context, accessToken, username,
 	if err != nil {
 		return nil, fmt.Errorf("gitee premium GetRepos: parse URL: %w", err)
 	}
-	logrus.Debugf("GiteePremium Api GetRepos url : %v", parse.String())
+	logrus.WithField("url", parse.String()).Debug("GiteePremiumApi: GetRepos request")
 	req, err := http.NewRequestWithContext(ctx, "GET", parse.String(), nil)
 	if err != nil {
 		return nil, fmt.Errorf("gitee premium GetRepos: create request: %w", err)
@@ -84,7 +84,7 @@ func (s *RepositoryService) DeleteHooks(ctx context.Context, accessToken, owner,
 	if err != nil {
 		return fmt.Errorf("gitee premium DeleteHooks: create request: %w", err)
 	}
-	logrus.Debugf("GiteePremium Api DeleteHooks url : %v", parse)
+	logrus.WithField("url", parse).Debug("GiteePremiumApi: DeleteHooks request")
 	resp, err := s.client.HttpClient.Do(request)
 	if err != nil {
 		return fmt.Errorf("gitee premium DeleteHooks: HTTP request: %w", err)
@@ -119,7 +119,7 @@ func (s *RepositoryService) CreateWebHooks(ctx context.Context, accessToken, own
 	if err != nil {
 		return nil, fmt.Errorf("gitee premium CreateWebHooks: parse URL: %w", err)
 	}
-	logrus.Debugf("GiteePremium Api CreateWebHooks url : %v", parse)
+	logrus.WithField("url", parse).Debug("GiteePremiumApi: CreateWebHooks request")
 	request, err := http.NewRequestWithContext(ctx, "POST", parse.String(), strings.NewReader(values.Encode()))
 	if err != nil {
 		return nil, fmt.Errorf("gitee premium CreateWebHooks: create request: %w", err)
@@ -151,7 +151,7 @@ func (s *RepositoryService) GetRepoBranches(ctx context.Context, accessToken, ow
 	if err != nil {
 		return nil, fmt.Errorf("gitee premium GetRepoBranches: parse URL: %w", err)
 	}
-	logrus.Debugf("GiteePremium Api GetRepoBranches url : %v", parse)
+	logrus.WithField("url", parse).Debug("GiteePremiumApi: GetRepoBranches request")
 	req, err := http.NewRequestWithContext(ctx, "GET", parse.String(), nil)
 	if err != nil {
 		return nil, fmt.Errorf("gitee premium GetRepoBranches: create request: %w", err)
@@ -183,7 +183,7 @@ func (s *RepositoryService) GetWebHooks(ctx context.Context, accessToken, owner,
 	if err != nil {
 		return nil, fmt.Errorf("gitee premium GetWebHooks: parse URL: %w", err)
 	}
-	logrus.Debugf("GiteePremium Api GetWebHooks url : %v", parse)
+	logrus.WithField("url", parse).Debug("GiteePremiumApi: GetWebHooks request")
 	req, err := http.NewRequestWithContext(ctx, "GET", parse.String(), nil)
 	if err != nil {
 		return nil, fmt.Errorf("gitee premium GetWebHooks: create request: %w", err)

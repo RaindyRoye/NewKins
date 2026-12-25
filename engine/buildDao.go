@@ -39,7 +39,7 @@ func (c *BuildTask) updateBuild(build *runtime.Build) {
 	_, err := comm.Db.Context(ctx).Cols("status", "event", "error", "started", "finished", "updated").
 		Where("id=?", build.Id).Update(e)
 	if err != nil {
-		logrus.Errorf("BuildTask.updateBuild db err:%v", err)
+		logrus.WithError(err).Error("BuildTask.updateBuild: db update failed")
 	}
 
 	if !common.BuildStatusEnded(e.Status) {
@@ -54,7 +54,7 @@ func (c *BuildTask) updateBuild(build *runtime.Build) {
 		Where("build_id=? and `status`!=? and `status`!=? and `status`!=?",
 			build.Id, common.BuildStatusOk, common.BuildStatusError, common.BuildStatusCancel).Update(stge)
 	if err != nil {
-		logrus.Errorf("BuildTask.updateBuild stage err:%v", err)
+		logrus.WithError(err).Error("BuildTask.updateBuild: cancel remaining stages failed")
 	}
 	stpe := &model.TStep{
 		Status:   common.BuildStatusCancel,
@@ -65,7 +65,7 @@ func (c *BuildTask) updateBuild(build *runtime.Build) {
 		Where("build_id=? and `status`!=? and `status`!=? and `status`!=?",
 			build.Id, common.BuildStatusOk, common.BuildStatusError, common.BuildStatusCancel).Update(stpe)
 	if err != nil {
-		logrus.Errorf("BuildTask.updateBuild step err:%v", err)
+		logrus.WithError(err).Error("BuildTask.updateBuild: cancel remaining steps failed")
 	}
 	cmde := &model.TCmdLine{
 		Status:   common.BuildStatusCancel,
@@ -75,7 +75,7 @@ func (c *BuildTask) updateBuild(build *runtime.Build) {
 		Where("build_id=? and `status`!=? and `status`!=? and `status`!=?",
 			build.Id, common.BuildStatusOk, common.BuildStatusError, common.BuildStatusCancel).Update(cmde)
 	if err != nil {
-		logrus.Errorf("BuildTask.updateBuild cmd err:%v", err)
+		logrus.WithError(err).Error("BuildTask.updateBuild: cancel remaining cmd lines failed")
 	}
 }
 func (c *BuildTask) updateStage(stage *runtime.Stage) {
@@ -93,7 +93,7 @@ func (c *BuildTask) updateStage(stage *runtime.Stage) {
 	_, err := comm.Db.Context(ctx).Cols("status", "error", "started", "finished", "updated").
 		Where("id=?", stage.Id).Update(e)
 	if err != nil {
-		logrus.Errorf("BuildTask.updateStage db err:%v", err)
+		logrus.WithError(err).Error("BuildTask.updateStage: db update failed")
 	}
 
 	if !common.BuildStatusEnded(e.Status) {
@@ -108,7 +108,7 @@ func (c *BuildTask) updateStage(stage *runtime.Stage) {
 		Where("stage_id=? and `status`!=? and `status`!=? and `status`!=?",
 			stage.Id, common.BuildStatusOk, common.BuildStatusError, common.BuildStatusCancel).Update(stpe)
 	if err != nil {
-		logrus.Errorf("BuildTask.updateStage step err:%v", err)
+		logrus.WithError(err).Error("BuildTask.updateStage: cancel remaining steps failed")
 	}
 }
 func (c *BuildTask) updateStep(job *jobSync) {
@@ -130,7 +130,7 @@ func (c *BuildTask) updateStep(job *jobSync) {
 	_, err := comm.Db.Context(ctx).Cols("status", "event", "error", "exit_code", "started", "finished", "updated").
 		Where("id=?", job.step.Id).Update(e)
 	if err != nil {
-		logrus.Errorf("BuildTask.updateStep db err:%v", err)
+		logrus.WithError(err).Error("BuildTask.updateStep: db update failed")
 	}
 
 	if !common.BuildStatusEnded(e.Status) {
@@ -144,7 +144,7 @@ func (c *BuildTask) updateStep(job *jobSync) {
 		Where("step_id=? and `status`!=? and `status`!=? and `status`!=?",
 			job.step.Id, common.BuildStatusOk, common.BuildStatusError, common.BuildStatusCancel).Update(cmde)
 	if err != nil {
-		logrus.Errorf("BuildTask.updateStep cmd err:%v", err)
+		logrus.WithError(err).Error("BuildTask.updateStep: cancel remaining cmd lines failed")
 	}
 }
 func (c *BuildTask) updateStepCmd(cmd *cmdSync) {
@@ -169,6 +169,6 @@ func (c *BuildTask) updateStepCmd(cmd *cmdSync) {
 	}
 	_, err := comm.Db.Context(ctx).Cols(cols...).Where("id=?", cmd.cmd.Id).Update(cmde)
 	if err != nil {
-		logrus.Errorf("BuildTask.updateStepCmd db err:%v", err)
+		logrus.WithError(err).Error("BuildTask.updateStepCmd: db update failed")
 	}
 }

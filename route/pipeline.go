@@ -571,7 +571,7 @@ func (PipelineController) pipelineVersion(c *gin.Context, m *hbtp.Map) {
 	build := &model.RunBuild{}
 	ok, err = comm.Db.Context(ctx).Where("pipeline_version_id=?", pv.Id).Get(build)
 	if err != nil {
-		logrus.Warnf("pipeline buildInfo: query build (pv=%s): %v", pv.Id, err)
+		logrus.WithError(err).WithField("pipelineVersionId", pv.Id).Warn("Pipeline: query build failed")
 	}
 	if !ok {
 		c.String(http.StatusNotFound, "not found build")
@@ -596,7 +596,7 @@ func (PipelineController) pipelineVersion(c *gin.Context, m *hbtp.Map) {
 	pinfo := &model.TPipelineConf{}
 	ok, err = comm.Db.Context(ctx).Where("pipeline_id=?", perm.Pipeline().Id).Get(pinfo)
 	if err != nil {
-		logrus.Warnf("pipeline buildInfo: query pipeline conf (pipe=%s): %v", perm.Pipeline().Id, err)
+		logrus.WithError(err).WithField("pipelineId", perm.Pipeline().Id).Warn("Pipeline: query config failed")
 	}
 	if ok {
 		pipeShow.Url = pinfo.Url

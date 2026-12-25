@@ -80,7 +80,7 @@ func (TriggerController) triggers(c *gin.Context, m *hbtp.Map) {
 	}
 	userMap, err := service.BatchGetUsers(ctx, uids)
 	if err != nil {
-		logrus.Warnf("trigger list: batch get users: %v", err)
+		logrus.WithError(err).Warn("Trigger: batch get users failed")
 	}
 	for _, v := range ls {
 		if usr, ok := userMap[v.Uid]; ok {
@@ -88,7 +88,7 @@ func (TriggerController) triggers(c *gin.Context, m *hbtp.Map) {
 			v.Avat = usr.Avatar
 		}
 		if err := json.Unmarshal([]byte(v.Params), &v.Param); err != nil {
-			logrus.Warnf("trigger list: unmarshal params (trigger=%s): %v", v.Id, err)
+			logrus.WithError(err).WithField("triggerId", v.Id).Warn("Trigger: unmarshal params failed")
 		}
 	}
 	ms := map[string]any{}
@@ -230,7 +230,7 @@ func (TriggerController) runs(c *gin.Context, m *hbtp.Map) {
 	if len(pvIds) > 0 {
 		pvMap, err := batchRunPipelineVersions(ctx, pvIds)
 		if err != nil {
-			logrus.Warnf("trigger runs: batch query pipeline versions: %v", err)
+			logrus.WithError(err).Warn("Trigger: batch query pipeline versions failed")
 		}
 		for _, v := range ls {
 			if rpv, ok := pvMap[v.PipeVersionId]; ok {

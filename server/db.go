@@ -49,7 +49,7 @@ func initCache() error {
 	_ = os.Remove(pth)
 	db, err := bolt.Open(pth, 0640, nil)
 	if err != nil {
-		logrus.Errorf("InitCache err:%v", err)
+		logrus.WithError(err).Error("Db: InitCache failed")
 		return fmt.Errorf("open cache db at %s: %w", pth, err)
 	}
 	comm.BCache = db

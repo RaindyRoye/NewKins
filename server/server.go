@@ -37,10 +37,10 @@ func Run() error {
 		comm.NotUpPass = utils2.EnvDefault("GOKINS_NOTUPDATEPASS") == "true"
 	}
 
-	logrus.Infof("gokins Run workpath:%s", comm.WorkPath)
+	logrus.WithField("workpath", comm.WorkPath).Info("Server: started")
 
 	if err := os.MkdirAll(comm.WorkPath, 0750); err != nil {
-		logrus.Warnf("create work path err: %v", err)
+		logrus.WithError(err).Warn("Server: failed to create work path")
 	}
 	core.InitLog(comm.WorkPath)
 
@@ -61,7 +61,7 @@ func Run() error {
 
 	err := parseConfig()
 	if err != nil {
-		logrus.Debugf("parseConfig err:%v", err)
+		logrus.WithError(err).Debug("Server: parseConfig error")
 		comm.WebEgn.GET("/install", route.Install)
 		util.GinRegController(comm.WebEgn, &route.InstallController{})
 		// Wait for installation to complete or context cancellation

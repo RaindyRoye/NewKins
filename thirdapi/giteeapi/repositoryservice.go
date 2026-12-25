@@ -37,7 +37,7 @@ func (s *RepositoryService) GetRepos(ctx context.Context, accessToken, username,
 	if err != nil {
 		return nil, fmt.Errorf("gitee GetRepos: parse URL: %w", err)
 	}
-	logrus.Debugf("Gitee Api GetRepos url : %v", parse.String())
+	logrus.WithField("url", parse.String()).Debug("GiteeApi: GetRepos request")
 	req, err := http.NewRequestWithContext(ctx, "GET", parse.String(), nil)
 	if err != nil {
 		return nil, fmt.Errorf("gitee GetRepos: create request: %w", err)
@@ -84,7 +84,7 @@ func (s *RepositoryService) DeleteHooks(ctx context.Context, accessToken, owner,
 	if err != nil {
 		return fmt.Errorf("gitee DeleteHooks: create request: %w", err)
 	}
-	logrus.Debugf("Gitee Api DeleteHooks url : %v", parse)
+	logrus.WithField("url", parse).Debug("GiteeApi: DeleteHooks request")
 	resp, err := s.client.HttpClient.Do(request)
 	if err != nil {
 		return fmt.Errorf("gitee DeleteHooks: HTTP request: %w", err)
@@ -119,7 +119,7 @@ func (s *RepositoryService) CreateWebHooks(ctx context.Context, accessToken, own
 	if err != nil {
 		return nil, fmt.Errorf("gitee CreateWebHooks: parse URL: %w", err)
 	}
-	logrus.Debugf("Gitee Api CreateWebHooks url : %v", parse)
+	logrus.WithField("url", parse).Debug("GiteeApi: CreateWebHooks request")
 	request, err := http.NewRequestWithContext(ctx, "POST", parse.String(), strings.NewReader(values.Encode()))
 	if err != nil {
 		return nil, fmt.Errorf("gitee CreateWebHooks: create request: %w", err)
@@ -151,7 +151,7 @@ func (s *RepositoryService) GetRepoBranches(ctx context.Context, accessToken, ow
 	if err != nil {
 		return nil, fmt.Errorf("gitee GetRepoBranches: parse URL: %w", err)
 	}
-	logrus.Debugf("Gitee Api GetRepoBranches url : %v", parse)
+	logrus.WithField("url", parse).Debug("GiteeApi: GetRepoBranches request")
 	req, err := http.NewRequestWithContext(ctx, "GET", parse.String(), nil)
 	if err != nil {
 		return nil, fmt.Errorf("gitee GetRepoBranches: create request: %w", err)
@@ -183,7 +183,7 @@ func (s *RepositoryService) GetWebHooks(ctx context.Context, accessToken, owner,
 	if err != nil {
 		return nil, fmt.Errorf("gitee GetWebHooks: parse URL: %w", err)
 	}
-	logrus.Debugf("Gitee Api GetWebHooks url : %v", parse)
+	logrus.WithField("url", parse).Debug("GiteeApi: GetWebHooks request")
 	req, err := http.NewRequestWithContext(ctx, "GET", parse.String(), nil)
 	if err != nil {
 		return nil, fmt.Errorf("gitee GetWebHooks: create request: %w", err)

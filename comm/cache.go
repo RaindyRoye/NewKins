@@ -129,7 +129,7 @@ func CacheGet(key string) ([]byte, error) {
 				}
 				return bk.Delete([]byte(key))
 			}); err != nil {
-				logrus.Warnf("CacheGet: failed to delete expired key %q: %v", key, err)
+				logrus.WithError(err).WithField("key", key).Warn("CacheGet: failed to delete expired key")
 			}
 		}()
 	}
@@ -185,7 +185,7 @@ func mainCacheClear() {
 	}*/
 	mainCacheClearTime.Store(time.Now().UnixNano())
 	/*if err := CacheFlush(); err != nil {
-		logrus.Errorf("mainCacheClear err:%v", err)
+		logrus.WithError(err).Error("mainCacheClear: error")
 	}*/
 	var deleteErrors int
 	err := BCache.Update(func(tx *bolt.Tx) error {
@@ -205,15 +205,15 @@ func mainCacheClear() {
 		for _, k := range toDelete {
 			if err := bk.Delete(k); err != nil {
 				deleteErrors++
-				logrus.Warnf("mainCacheClear: failed to delete expired key %q: %v", k, err)
+				logrus.WithError(err).WithField("key", k).Warn("mainCacheClear: failed to delete expired key")
 			}
 		}
 		return nil
 	})
 	if err != nil {
-		logrus.Errorf("mainCacheClear err:%v", err)
+		logrus.WithError(err).Error("mainCacheClear: error")
 	}
 	if deleteErrors > 0 {
-		logrus.Warnf("mainCacheClear: %d keys could not be deleted", deleteErrors)
+		logrus.WithField("failedCount", deleteErrors).Warn("mainCacheClear: some keys could not be deleted")
 	}
 }

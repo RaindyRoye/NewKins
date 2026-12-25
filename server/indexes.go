@@ -91,10 +91,10 @@ func ensureIndexes() {
 		if err := createIndexIfNotExists(idx.table, idx.name, idx.columns); err != nil {
 			// Index creation failures are non-fatal — the queries still work,
 			// just slower. Log at debug level to avoid noise.
-			logrus.Debugf("ensureIndexes: skip %s.%s: %v", idx.table, idx.name, err)
+			logrus.WithError(err).WithField("table", idx.table).WithField("index", idx.name).Debug("ensureIndexes: skipped")
 		}
 	}
-	logrus.Debugf("ensureIndexes: checked %d indexes", len(indexes))
+	logrus.WithField("count", len(indexes)).Debug("ensureIndexes: completed")
 }
 
 // createIndexIfNotExists creates an index if it does not already exist.

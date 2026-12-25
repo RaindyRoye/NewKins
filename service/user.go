@@ -25,7 +25,7 @@ func GetUserCtx(ctx context.Context, uid string) (*model.TUser, bool) {
 	e := &model.TUser{}
 	ok, err := comm.Db.Context(ctx).Where("id=?", uid).Get(e)
 	if err != nil {
-		logrus.Errorf("GetUser(%s) err:%v", uid, err)
+		logrus.WithError(err).WithField("uid", uid).Error("GetUser: query failed")
 	}
 	return e, ok
 }
@@ -44,7 +44,7 @@ func GetUserInfoCtx(ctx context.Context, uid string) (*model.TUserInfo, bool) {
 	e := &model.TUserInfo{Id: uid}
 	ok, err := comm.Db.Context(ctx).Where("id=?", uid).Get(e)
 	if err != nil {
-		logrus.Errorf("GetUser(%s) err:%v", uid, err)
+		logrus.WithError(err).WithField("uid", uid).Error("GetUser: query failed")
 	}
 	return e, ok
 }
@@ -71,7 +71,7 @@ func ClearUserCache(uid string) {
 	}
 	uids := fmt.Sprintf("user:%s", uid)
 	if err := comm.CacheSet(uids, nil); err != nil {
-		logrus.Warnf("ClearUserCache: failed to clear cache for uid %s: %v", uid, err)
+		logrus.WithError(err).WithField("uid", uid).Warn("ClearUserCache: cache clear failed")
 	}
 }
 
@@ -94,7 +94,7 @@ func GetUserCacheCtx(ctx context.Context, uid string) (*model.TUser, bool) {
 	e, ok = GetUserCtx(ctx, uid)
 	if ok {
 		if err := comm.CacheSets(uids, e); err != nil {
-			logrus.Warnf("GetUserCacheCtx: failed to cache user %s: %v", uid, err)
+			logrus.WithError(err).WithField("uid", uid).Warn("GetUserCacheCtx: cache write failed")
 		}
 	}
 	return e, ok
@@ -188,7 +188,7 @@ func GetUserOrgCtx(ctx context.Context, uid, orgId string) (*model.TUserOrg, boo
 	usero := &model.TUserOrg{}
 	get, err := comm.Db.Context(ctx).Where("uid =? and org_id =?", uid, torg.Id).Get(usero)
 	if err != nil {
-		logrus.Debugf("HasOrgExec db err:%v", err)
+		logrus.WithError(err).Debug("HasOrgExec: query error")
 	}
 	if !get {
 		return nil, false
@@ -222,7 +222,7 @@ func NewOrgPermCtx(ctx context.Context, lgusr *model.TUser, orgId string) *OrgPe
 		if lgusr != nil {
 			ok, err := comm.Db.Context(ctx).Where("uid =? and org_id =?", lgusr.Id, org.Id).Get(usero)
 			if err != nil {
-				logrus.Warnf("NewOrgPermCtx: failed to query user org (uid=%s, org=%s): %v", lgusr.Id, org.Id, err)
+				logrus.WithError(err).WithField("uid", lgusr.Id).WithField("org", org.Id).Warn("NewOrgPermCtx: user org query failed")
 			}
 			if ok {
 				c.usrOrg = usero
@@ -339,7 +339,7 @@ func NewPipePermCtx(ctx context.Context, lgusr *model.TUser, pipeId string) *Pip
 		var err error
 		ok, err = comm.Db.Context(ctx).Where("id=?", pipeId).Get(pipe)
 		if err != nil {
-			logrus.Warnf("NewPipePermCtx: failed to query pipeline (id=%s): %v", pipeId, err)
+			logrus.WithError(err).WithField("pipeId", pipeId).Warn("NewPipePermCtx: pipeline query failed")
 		}
 	}
 	if ok {
@@ -354,7 +354,7 @@ LEFT JOIN t_user_org uo ON uo.uid=? and org.id=uo.org_id
 where org.deleted!=1 or org.public=1
 			`, pipe.Id, lgusr.Id)
 			if err := ses.Find(&c.perms); err != nil {
-				logrus.Warnf("NewPipePermCtx: failed to query org perms (pipe=%s, user=%s): %v", pipe.Id, lgusr.Id, err)
+				logrus.WithError(err).WithField("pipeId", pipe.Id).WithField("uid", lgusr.Id).Warn("NewPipePermCtx: org perms query failed")
 			}
 		}
 	}

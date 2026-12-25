@@ -36,7 +36,7 @@ func (s *RepositoryService) GetRepos(ctx context.Context, accessToken, username,
 	if err != nil {
 		return nil, fmt.Errorf("gitea GetRepos: parse URL: %w", err)
 	}
-	logrus.Debugf("Gitea Api GetRepos url : %v", parse.String())
+	logrus.WithField("url", parse.String()).Debug("GiteaApi: GetRepos request")
 	req, err := http.NewRequestWithContext(ctx, "GET", parse.String(), nil)
 	if err != nil {
 		return nil, fmt.Errorf("gitea GetRepos: create request: %w", err)
@@ -92,7 +92,7 @@ func (s *RepositoryService) DeleteHooks(ctx context.Context, accessToken, owner,
 		return fmt.Errorf("gitea DeleteHooks: create request: %w", err)
 	}
 	request.Header.Set("Authorization", "token "+accessToken)
-	logrus.Debugf("Gitea Api DeleteHooks url : %v", parse)
+	logrus.WithField("url", parse).Debug("GiteaApi: DeleteHooks request")
 	resp, err := s.client.HttpClient.Do(request)
 	if err != nil {
 		return fmt.Errorf("gitea DeleteHooks: HTTP request: %w", err)
@@ -121,7 +121,7 @@ func (s *RepositoryService) CreateWebHooks(ctx context.Context, accessToken, own
 	if err != nil {
 		return nil, fmt.Errorf("gitea CreateWebHooks: parse URL: %w", err)
 	}
-	logrus.Debugf("Gitea Api CreateWebHooks url : %s", parse.String())
+	logrus.WithField("url", parse.String()).Debug("GiteaApi: CreateWebHooks request")
 	m := map[string]any{}
 	m["url"] = backURL
 	m["content_type"] = "json"
@@ -134,7 +134,7 @@ func (s *RepositoryService) CreateWebHooks(ctx context.Context, accessToken, own
 	if err != nil {
 		return nil, fmt.Errorf("gitea CreateWebHooks: marshal request body: %w", err)
 	}
-	logrus.Debugf("CreateWebHooks json %s", string(marshal))
+	logrus.WithField("payload", string(marshal)).Debug("GiteaApi: CreateWebHooks payload")
 	request, err := http.NewRequestWithContext(ctx, "POST", parse.String(), bytes.NewBuffer(marshal))
 	if err != nil {
 		return nil, fmt.Errorf("gitea CreateWebHooks: create request: %w", err)
@@ -166,7 +166,7 @@ func (s *RepositoryService) GetRepoBranches(ctx context.Context, accessToken, ow
 	if err != nil {
 		return nil, fmt.Errorf("gitea GetRepoBranches: parse URL: %w", err)
 	}
-	logrus.Debugf("Gitea Api GetRepoBranches url : %v", parse)
+	logrus.WithField("url", parse).Debug("GiteaApi: GetRepoBranches request")
 	req, err := http.NewRequestWithContext(ctx, "GET", parse.String(), nil)
 	if err != nil {
 		return nil, fmt.Errorf("gitea GetRepoBranches: create request: %w", err)
@@ -198,7 +198,7 @@ func (s *RepositoryService) GetPullQuest(ctx context.Context, accessToken, owner
 	if err != nil {
 		return nil, fmt.Errorf("gitea GetPullQuest: parse URL: %w", err)
 	}
-	logrus.Debugf("Gitea Api GetPullQuest url : %v", parse)
+	logrus.WithField("url", parse).Debug("GiteaApi: GetPullQuest request")
 	req, err := http.NewRequestWithContext(ctx, "GET", parse.String(), nil)
 	if err != nil {
 		return nil, fmt.Errorf("gitea GetPullQuest: create request: %w", err)
@@ -225,7 +225,7 @@ func (s *RepositoryService) GetWebHooks(ctx context.Context, accessToken, owner,
 	if err != nil {
 		return nil, fmt.Errorf("gitea GetWebHooks: parse URL: %w", err)
 	}
-	logrus.Debugf("Gitea Api GetWebHooks url : %v", parse)
+	logrus.WithField("url", parse).Debug("GiteaApi: GetWebHooks request")
 	req, err := http.NewRequestWithContext(ctx, "GET", parse.String(), nil)
 	if err != nil {
 		return nil, fmt.Errorf("gitea GetWebHooks: create request: %w", err)

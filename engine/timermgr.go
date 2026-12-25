@@ -58,7 +58,7 @@ func (c *TimerEngine) execItem(v *timerExec) {
 	defer util.RecoverLog("TimerEngine.execItem")
 	if time.Since(v.tick) > 0 {
 		now := time.Now()
-		logrus.Debugf("Timer(%s[%d]:%s) tick on:%s", v.tt.Name, v.typ, now.Format(common.TimeFmt), v.tick.Format(common.TimeFmt))
+		logrus.WithField("name", v.tt.Name).WithField("type", v.typ).WithField("now", now.Format(common.TimeFmt)).WithField("tick", v.tick.Format(common.TimeFmt)).Debug("Timer: tick")
 		switch v.typ {
 		case 0:
 			go func(id string) {
@@ -80,7 +80,7 @@ func (c *TimerEngine) execItem(v *timerExec) {
 
 		rb, err := service.TriggerTimer(comm.Ctx, v.tt)
 		if err != nil {
-			logrus.Errorf("TriggerTimer err:%v", err)
+			logrus.WithError(err).Error("TriggerTimer")
 		} else {
 			Mgr.BuildEgn().Put(rb)
 		}
@@ -91,14 +91,14 @@ func (c *TimerEngine) refresh() {
 	defer util.RecoverLog("TimerEngine.refresh")
 	var ls []*model.TTrigger
 	if err := comm.Db.Context(comm.Ctx).Where("enabled = 1 AND types = 'timer'").Find(&ls); err != nil {
-		logrus.Errorf("TimerEngine refresh find err: %v", err)
+		logrus.WithError(err).Error("TimerEngine: refresh find failed")
 		return
 	}
 
 	for _, v := range ls {
 		err := c.resetOne(v)
 		if err != nil {
-			logrus.Errorf("TimerEngine resetOne err:%v", err)
+			logrus.WithError(err).Error("TimerEngine: resetOne failed")
 		}
 	}
 }
@@ -136,7 +136,7 @@ func (c *TimerEngine) resetOne(tmr *model.TTrigger) (rterr error) {
 			t.typ = typ
 			t.tms = tms
 			t.tick = tms
-			logrus.Debugf("Timer add(%s[%d]:%s) tick on:%s", tmr.Name, typ, tms.Format(common.TimeFmt), t.tick.Format(common.TimeFmt))
+			logrus.WithField("name", tmr.Name).WithField("typ", typ).WithField("tms", tms.Format(common.TimeFmt)).WithField("tick", t.tick.Format(common.TimeFmt)).Debug("Timer: add scheduled")
 		}
 	case 1, 2, 3, 4, 5:
 		now := time.Now()
@@ -176,7 +176,7 @@ func (c *TimerEngine) resetOne(tmr *model.TTrigger) (rterr error) {
 				t.tick = t.tick.Add(time.Hour * 24 * 30)
 			}
 		}
-		logrus.Debugf("Timer add(%s[%d]:%s) tick on:%s", tmr.Name, typ, tms.Format(common.TimeFmt), t.tick.Format(common.TimeFmt))
+		logrus.WithField("name", tmr.Name).WithField("typ", typ).WithField("tms", tms.Format(common.TimeFmt)).WithField("tick", t.tick.Format(common.TimeFmt)).Debug("Timer: add recurring")
 	}
 	return nil
 }

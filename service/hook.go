@@ -46,7 +46,7 @@ func TriggerHookCtx(ctx context.Context, tt *model.TTrigger, req *http.Request) 
 			ttr.Infos = infos
 		}
 		if _, err := comm.Db.Context(ctx).InsertOne(ttr); err != nil {
-			logrus.Errorf("TriggerHookCtx: failed to save trigger run: %v", err)
+			logrus.WithError(err).Error("TriggerHookCtx: save trigger run failed")
 		}
 	}()
 	if tt.Params == "" {
@@ -129,7 +129,7 @@ func TriggerWeb(ctx context.Context, tt *model.TTrigger, secret string) (rb *run
 			ttr.Error = err.Error()
 		}
 		if _, err := comm.Db.Context(ctx).InsertOne(ttr); err != nil {
-			logrus.Errorf("TriggerWeb: failed to save trigger run: %v", err)
+			logrus.WithError(err).Error("TriggerWeb: save trigger run failed")
 		}
 	}()
 	if tt.Params == "" {
@@ -174,7 +174,7 @@ func TriggerTimer(ctx context.Context, tt *model.TTrigger) (rb *runtime.Build, e
 			ttr.Error = err.Error()
 		}
 		if _, err := comm.Db.Context(ctx).InsertOne(ttr); err != nil {
-			logrus.Errorf("TriggerTimer: failed to save trigger run: %v", err)
+			logrus.WithError(err).Error("TriggerTimer: save trigger run failed")
 		}
 	}()
 	err = TriggerPermCtx(ctx, tt)
