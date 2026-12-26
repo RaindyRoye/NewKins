@@ -171,15 +171,29 @@ func (TriggerController) delete(c *gin.Context, m *hbtp.Map) {
 		c.String(http.StatusMethodNotAllowed, "No Auth")
 		return
 	}
-	_, err = comm.Db.Context(ctx).Where("id = ?", tt.Id).Delete(tt)
-	if err != nil {
-		util.RespInternalErr(c, "db operation", err)
+	// Use transaction to ensure atomicity when deleting trigger and its runs
+	sess := comm.Db.NewSession()
+	defer func() { _ = sess.Close() }()
+	if err := sess.Begin(); err != nil {
+		util.RespInternalErr(c, "begin transaction", err)
 		return
 	}
+
+	if _, err := sess.Context(ctx).Where("id = ?", tt.Id).Delete(tt); err != nil {
+		_ = sess.Rollback()
+		util.RespInternalErr(c, "delete trigger", err)
+		return
+	}
+
 	tr := model.TTriggerRun{}
-	_, err = comm.Db.Context(ctx).Where("tid = ?", tt.Id).Delete(tr)
-	if err != nil {
-		util.RespInternalErr(c, "db operation", err)
+	if _, err := sess.Context(ctx).Where("tid = ?", tt.Id).Delete(tr); err != nil {
+		_ = sess.Rollback()
+		util.RespInternalErr(c, "delete trigger runs", err)
+		return
+	}
+
+	if err := sess.Commit(); err != nil {
+		util.RespInternalErr(c, "commit transaction", err)
 		return
 	}
 
