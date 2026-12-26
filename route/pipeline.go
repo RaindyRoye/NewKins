@@ -196,24 +196,41 @@ func (PipelineController) delete(c *gin.Context, m *hbtp.Map) {
 		c.String(http.StatusMethodNotAllowed, "No Auth")
 		return
 	}
-	tp := &model.TPipeline{
-		Deleted:     1,
-		DeletedTime: time.Now(),
-	}
-	_, err := comm.Db.Context(ctx).Cols("deleted").Where("id = ?", id).Update(tp)
-	if err != nil {
-		util.RespInternalErr(c, "pipeline delete", err)
-		return
-	}
-	version := &model.TPipelineVersion{
-		Deleted: 1,
-	}
-	_, err = comm.Db.Context(ctx).Cols("deleted").Where("pipeline_id = ?", id).Update(version)
-	if err != nil {
+	if err := softDeletePipeline(ctx, id); err != nil {
 		util.RespInternalErr(c, "pipeline delete", err)
 		return
 	}
 	c.String(http.StatusOK, "ok")
+}
+
+// softDeletePipeline atomically soft-deletes a pipeline and all its versions
+// within a single database transaction. If either update fails, the transaction
+// is rolled back, preventing partial-deletion inconsistencies.
+func softDeletePipeline(ctx context.Context, id string) error {
+	sess := comm.Db.NewSession()
+	defer func() { _ = sess.Close() }()
+	if err := sess.Begin(); err != nil {
+		return fmt.Errorf("begin transaction: %w", err)
+	}
+	tp := &model.TPipeline{
+		Deleted:     1,
+		DeletedTime: time.Now(),
+	}
+	if _, err := sess.Context(ctx).Cols("deleted").Where("id = ?", id).Update(tp); err != nil {
+		_ = sess.Rollback()
+		return fmt.Errorf("soft-delete pipeline: %w", err)
+	}
+	version := &model.TPipelineVersion{
+		Deleted: 1,
+	}
+	if _, err := sess.Context(ctx).Cols("deleted").Where("pipeline_id = ?", id).Update(version); err != nil {
+		_ = sess.Rollback()
+		return fmt.Errorf("soft-delete pipeline versions: %w", err)
+	}
+	if err := sess.Commit(); err != nil {
+		return fmt.Errorf("commit transaction: %w", err)
+	}
+	return nil
 }
 func (PipelineController) new(c *gin.Context, npipe *bean.NewPipeline) {
 	if !npipe.Check() {
@@ -249,64 +266,85 @@ func (PipelineController) new(c *gin.Context, npipe *bean.NewPipeline) {
 			return
 		}
 	}
-	pipeline := &model.TPipeline{
-		Id:           utils.NewXid(),
-		Uid:          lgusr.Id,
-		Name:         npipe.Name,
-		DisplayName:  npipe.DisplayName,
-		PipelineType: "",
-	}
-	_, err = comm.Db.Context(ctx).InsertOne(pipeline)
-	if err != nil {
-		util.RespInternalErr(c, "db operation", err)
+	if err := createPipelineTx(ctx, lgusr, npipe, perm); err != nil {
+		util.RespInternalErr(c, "create pipeline", err)
 		return
 	}
-	tpc := &model.TPipelineConf{
-		PipelineId:  pipeline.Id,
+	c.JSON(http.StatusOK, hbtp.Map{
+		"name":        npipe.Name,
+		"displayName": npipe.DisplayName,
+	})
+}
+
+// createPipelineTx wraps all pipeline creation operations in a single transaction
+// to ensure atomicity. If any operation fails, the entire transaction is rolled back.
+func createPipelineTx(ctx context.Context, lgusr *model.TUser, npipe *bean.NewPipeline, perm *service.OrgPerm) error {
+	sess := comm.Db.NewSession()
+	defer func() { _ = sess.Close() }()
+	if err := sess.Begin(); err != nil {
+		return fmt.Errorf("begin transaction: %w", err)
+	}
+
+	pipelineId := utils.NewXid()
+	pipeline := &model.TPipeline{
+		Id:          pipelineId,
+		Uid:         lgusr.Id,
+		Name:        npipe.Name,
+		DisplayName: npipe.DisplayName,
+	}
+	if _, err := sess.Context(ctx).InsertOne(pipeline); err != nil {
+		_ = sess.Rollback()
+		return fmt.Errorf("insert pipeline: %w", err)
+	}
+
+	conf := &model.TPipelineConf{
+		PipelineId:  pipelineId,
 		YmlContent:  npipe.Content,
 		Url:         npipe.Url,
 		Username:    npipe.Username,
 		AccessToken: npipe.AccessToken,
 	}
-	_, err = comm.Db.Context(ctx).InsertOne(tpc)
-	if err != nil {
-		util.RespInternalErr(c, "db operation", err)
-		return
+	if _, err := sess.Context(ctx).InsertOne(conf); err != nil {
+		_ = sess.Rollback()
+		return fmt.Errorf("insert pipeline conf: %w", err)
 	}
-	if len(npipe.Vars) > 0 {
-		for _, v := range npipe.Vars {
-			pipelineVar := &model.TPipelineVar{}
-			err = utils.Struct2Struct(pipelineVar, v)
-			if err != nil {
-				util.RespInternalErr(c, "struct conversion", err)
-				return
-			}
-			pipelineVar.Uid = lgusr.Id
-			pipelineVar.PipelineId = pipeline.Id
-			if v.Public {
-				pipelineVar.Public = 1
-			}
-			_, err = comm.Db.Context(ctx).InsertOne(pipelineVar)
-			if err != nil {
-				util.RespInternalErr(c, "db operation", err)
-				return
-			}
+
+	for _, v := range npipe.Vars {
+		pubInt := 0
+		if v.Public {
+			pubInt = 1
+		}
+		pipelineVar := &model.TPipelineVar{
+			Uid:        lgusr.Id,
+			PipelineId: pipelineId,
+			Name:       v.Name,
+			Value:      v.Value,
+			Remarks:    v.Remarks,
+			Public:     pubInt,
+		}
+		if _, err := sess.Context(ctx).InsertOne(pipelineVar); err != nil {
+			_ = sess.Rollback()
+			return fmt.Errorf("insert pipeline var %q: %w", v.Name, err)
 		}
 	}
+
 	if perm.Org() != nil {
-		top := &model.TOrgPipe{
+		orgPipe := &model.TOrgPipe{
 			OrgId:   perm.Org().Id,
-			PipeId:  pipeline.Id,
+			PipeId:  pipelineId,
 			Created: time.Now(),
 			Public:  0,
 		}
-		_, err = comm.Db.Context(ctx).InsertOne(top)
-		if err != nil {
-			util.RespInternalErr(c, "db operation", err)
-			return
+		if _, err := sess.Context(ctx).InsertOne(orgPipe); err != nil {
+			_ = sess.Rollback()
+			return fmt.Errorf("insert org pipe: %w", err)
 		}
 	}
-	c.JSON(http.StatusOK, pipeline)
+
+	if err := sess.Commit(); err != nil {
+		return fmt.Errorf("commit transaction: %w", err)
+	}
+	return nil
 }
 
 func (PipelineController) info(c *gin.Context, m *hbtp.Map) {
@@ -590,7 +628,7 @@ func (PipelineController) pipelineVersion(c *gin.Context, m *hbtp.Map) {
 	pipeShow := &bean.PipelineShow{}
 	err = utils.Struct2Struct(pipeShow, perm.Pipeline())
 	if err != nil {
-		c.String(http.StatusMethodNotAllowed, "conv err:%v", err)
+		c.String(http.StatusInternalServerError, fmt.Sprintf("conv err: %v", err))
 		return
 	}
 	pinfo := &model.TPipelineConf{}
