@@ -229,28 +229,7 @@ func midUiHandle(c *gin.Context) {
 
 	// Determine content type from file extension and set appropriate cache headers.
 	ext := filepath.Ext(r.Name)
-	switch ext {
-	case ".html":
-		// HTML must not be cached aggressively so deployments pick up new versions.
-		c.Writer.Header().Set("Cache-Control", "no-cache")
-		c.Writer.Header().Set("Pragma", "no-cache")
-		c.Writer.Header().Set("Expires", "0")
-		c.Writer.Header().Set("Content-Type", "text/html")
-	case ".css":
-		c.Writer.Header().Set("Content-Type", "text/css")
-		c.Writer.Header().Set("Cache-Control", fmt.Sprintf("max-age=%d", uiCacheMaxAge))
-	case ".js":
-		c.Writer.Header().Set("Content-Type", "application/javascript")
-		c.Writer.Header().Set("Cache-Control", fmt.Sprintf("max-age=%d", uiCacheMaxAge))
-	case ".svg":
-		c.Writer.Header().Set("Content-Type", "image/svg+xml")
-		c.Writer.Header().Set("Cache-Control", fmt.Sprintf("max-age=%d", uiCacheMaxAge))
-	case ".woff2":
-		c.Writer.Header().Set("Cache-Control", fmt.Sprintf("max-age=%d", uiCacheMaxAge))
-	case ".ttf", ".ttc":
-		c.Writer.Header().Set("Content-Type", "application/x-font-ttf")
-		c.Writer.Header().Set("Cache-Control", fmt.Sprintf("max-age=%d", uiCacheMaxAge))
-	}
+	setUIContentHeaders(c.Writer, ext)
 
 	c.Status(http.StatusOK)
 
@@ -309,4 +288,49 @@ func getFile(pth string) (*zip.File, error) {
 		}
 	}
 	return nil, fmt.Errorf("getFile: %w: %s", ErrFileNotFound, pth)
+}
+
+// setUIContentHeaders sets Content-Type and Cache-Control headers based on the
+// static asset's file extension. HTML is served with no-cache to ensure deployments
+// pick up new versions; other asset types receive immutable long-lived cache headers.
+//
+// The extension must include the leading dot (e.g., ".html", ".js"). Unknown
+// extensions are left with defaults set by gin/http.ResponseWriter.
+func setUIContentHeaders(w interface{ Header() http.Header }, ext string) {
+	h := w.Header()
+	switch ext {
+	case ".html":
+		// HTML must not be cached aggressively so deployments pick up new versions.
+		h.Set("Cache-Control", "no-cache")
+		h.Set("Pragma", "no-cache")
+		h.Set("Expires", "0")
+		h.Set("Content-Type", "text/html")
+	case ".css":
+		h.Set("Content-Type", "text/css")
+		h.Set("Cache-Control", "public, max-age=31536000")
+	case ".js":
+		h.Set("Content-Type", "application/javascript")
+		h.Set("Cache-Control", "public, max-age=31536000")
+	case ".svg":
+		h.Set("Content-Type", "image/svg+xml")
+		h.Set("Cache-Control", "public, max-age=31536000")
+	case ".png":
+		h.Set("Content-Type", "image/png")
+		h.Set("Cache-Control", "public, max-age=31536000")
+	case ".jpg", ".jpeg":
+		h.Set("Content-Type", "image/jpeg")
+		h.Set("Cache-Control", "public, max-age=31536000")
+	case ".gif":
+		h.Set("Content-Type", "image/gif")
+		h.Set("Cache-Control", "public, max-age=31536000")
+	case ".woff":
+		h.Set("Content-Type", "font/woff")
+		h.Set("Cache-Control", "public, max-age=31536000")
+	case ".woff2":
+		h.Set("Content-Type", "font/woff2")
+		h.Set("Cache-Control", "public, max-age=31536000")
+	case ".ttf":
+		h.Set("Content-Type", "font/ttf")
+		h.Set("Cache-Control", "public, max-age=31536000")
+	}
 }
