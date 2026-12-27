@@ -196,21 +196,33 @@ func (PipelineController) delete(c *gin.Context, m *hbtp.Map) {
 		c.String(http.StatusMethodNotAllowed, "No Auth")
 		return
 	}
+	session := comm.Db.NewSession()
+	defer func() {
+		if err := session.Close(); err != nil {
+			util.RespInternalErr(c, "close session", err)
+		}
+	}()
+	if err := session.Begin(); err != nil {
+		util.RespInternalErr(c, "begin transaction", err)
+		return
+	}
 	tp := &model.TPipeline{
 		Deleted:     1,
 		DeletedTime: time.Now(),
 	}
-	_, err := comm.Db.Context(ctx).Cols("deleted").Where("id = ?", id).Update(tp)
-	if err != nil {
+	if _, err := session.Context(ctx).Cols("deleted").Where("id = ?", id).Update(tp); err != nil {
 		util.RespInternalErr(c, "pipeline delete", err)
 		return
 	}
 	version := &model.TPipelineVersion{
 		Deleted: 1,
 	}
-	_, err = comm.Db.Context(ctx).Cols("deleted").Where("pipeline_id = ?", id).Update(version)
-	if err != nil {
-		util.RespInternalErr(c, "pipeline delete", err)
+	if _, err := session.Context(ctx).Cols("deleted").Where("pipeline_id = ?", id).Update(version); err != nil {
+		util.RespInternalErr(c, "pipeline version delete", err)
+		return
+	}
+	if err := session.Commit(); err != nil {
+		util.RespInternalErr(c, "commit transaction", err)
 		return
 	}
 	c.String(http.StatusOK, "ok")
