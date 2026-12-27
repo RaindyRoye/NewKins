@@ -196,21 +196,31 @@ func (PipelineController) delete(c *gin.Context, m *hbtp.Map) {
 		c.String(http.StatusMethodNotAllowed, "No Auth")
 		return
 	}
+	// Use a transaction to ensure atomic deletion of pipeline and its versions.
+	// If either update fails, both are rolled back, preventing orphaned records.
+	session := comm.Db.NewSession()
+	defer session.Close()
+	if err := session.Begin(); err != nil {
+		util.RespInternalErr(c, "begin transaction", err)
+		return
+	}
 	tp := &model.TPipeline{
 		Deleted:     1,
 		DeletedTime: time.Now(),
 	}
-	_, err := comm.Db.Context(ctx).Cols("deleted").Where("id = ?", id).Update(tp)
-	if err != nil {
+	if _, err := session.Context(ctx).Cols("deleted").Where("id = ?", id).Update(tp); err != nil {
 		util.RespInternalErr(c, "pipeline delete", err)
 		return
 	}
 	version := &model.TPipelineVersion{
 		Deleted: 1,
 	}
-	_, err = comm.Db.Context(ctx).Cols("deleted").Where("pipeline_id = ?", id).Update(version)
-	if err != nil {
-		util.RespInternalErr(c, "pipeline delete", err)
+	if _, err := session.Context(ctx).Cols("deleted").Where("pipeline_id = ?", id).Update(version); err != nil {
+		util.RespInternalErr(c, "pipeline version delete", err)
+		return
+	}
+	if err := session.Commit(); err != nil {
+		util.RespInternalErr(c, "commit transaction", err)
 		return
 	}
 	c.String(http.StatusOK, "ok")
@@ -256,9 +266,16 @@ func (PipelineController) new(c *gin.Context, npipe *bean.NewPipeline) {
 		DisplayName:  npipe.DisplayName,
 		PipelineType: "",
 	}
-	_, err = comm.Db.Context(ctx).InsertOne(pipeline)
-	if err != nil {
-		util.RespInternalErr(c, "db operation", err)
+	// Use a transaction for all inserts (pipeline, config, vars, org mapping).
+	// Without this, a mid-sequence failure leaves orphaned partial records.
+	session := comm.Db.NewSession()
+	defer session.Close()
+	if err := session.Begin(); err != nil {
+		util.RespInternalErr(c, "begin transaction", err)
+		return
+	}
+	if _, err := session.Context(ctx).InsertOne(pipeline); err != nil {
+		util.RespInternalErr(c, "insert pipeline", err)
 		return
 	}
 	tpc := &model.TPipelineConf{
@@ -268,9 +285,8 @@ func (PipelineController) new(c *gin.Context, npipe *bean.NewPipeline) {
 		Username:    npipe.Username,
 		AccessToken: npipe.AccessToken,
 	}
-	_, err = comm.Db.Context(ctx).InsertOne(tpc)
-	if err != nil {
-		util.RespInternalErr(c, "db operation", err)
+	if _, err := session.Context(ctx).InsertOne(tpc); err != nil {
+		util.RespInternalErr(c, "insert pipeline config", err)
 		return
 	}
 	if len(npipe.Vars) > 0 {
@@ -286,9 +302,8 @@ func (PipelineController) new(c *gin.Context, npipe *bean.NewPipeline) {
 			if v.Public {
 				pipelineVar.Public = 1
 			}
-			_, err = comm.Db.Context(ctx).InsertOne(pipelineVar)
-			if err != nil {
-				util.RespInternalErr(c, "db operation", err)
+			if _, err := session.Context(ctx).InsertOne(pipelineVar); err != nil {
+				util.RespInternalErr(c, "insert pipeline var", err)
 				return
 			}
 		}
@@ -300,11 +315,14 @@ func (PipelineController) new(c *gin.Context, npipe *bean.NewPipeline) {
 			Created: time.Now(),
 			Public:  0,
 		}
-		_, err = comm.Db.Context(ctx).InsertOne(top)
-		if err != nil {
-			util.RespInternalErr(c, "db operation", err)
+		if _, err := session.Context(ctx).InsertOne(top); err != nil {
+			util.RespInternalErr(c, "insert org pipe", err)
 			return
 		}
+	}
+	if err := session.Commit(); err != nil {
+		util.RespInternalErr(c, "commit transaction", err)
+		return
 	}
 	c.JSON(http.StatusOK, pipeline)
 }
