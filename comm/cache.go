@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -13,6 +14,30 @@ import (
 	"github.com/sirupsen/logrus"
 	bolt "go.etcd.io/bbolt"
 )
+
+// bufPool is a sync.Pool for reusing bytes.Buffer objects to reduce GC pressure
+// during frequent cache write operations.
+var bufPool = sync.Pool{
+	New: func() interface{} {
+		return new(bytes.Buffer)
+	},
+}
+
+// getBuffer retrieves a buffer from the pool and resets it for reuse.
+func getBuffer() *bytes.Buffer {
+	buf := bufPool.Get().(*bytes.Buffer)
+	buf.Reset()
+	return buf
+}
+
+// putBuffer returns a buffer to the pool for reuse.
+func putBuffer(buf *bytes.Buffer) {
+	// Prevent memory leaks by not pooling excessively large buffers
+	if buf.Cap() > 64*1024 {
+		return
+	}
+	bufPool.Put(buf)
+}
 
 var mainCacheBucket = []byte("mainCacheBucket")
 
@@ -40,7 +65,8 @@ func CacheSet(key string, data []byte, outm ...time.Duration) error {
 		if data == nil {
 			return bk.Delete([]byte(key))
 		}
-		buf := &bytes.Buffer{}
+		buf := getBuffer()
+		defer putBuffer(buf)
 		var outms []byte
 		if len(outm) > 0 {
 			outms = []byte(time.Now().Add(outm[0]).Format(time.RFC3339Nano))
