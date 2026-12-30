@@ -2,11 +2,25 @@ package server
 
 import (
 	"fmt"
+	"regexp"
 	"strings"
 
 	"github.com/gokins/gokins/comm"
 	"github.com/sirupsen/logrus"
 )
+
+// validIdentifier matches safe SQL identifiers: only alphanumerics, underscores, and dots.
+// This prevents SQL injection through table/index name concatenation.
+var validIdentifier = regexp.MustCompile(`^[a-zA-Z_][a-zA-Z0-9_.]*$`)
+
+// isValidSQLIdentifier checks whether the given string is a safe SQL identifier.
+// It rejects strings containing SQL special characters, quotes, or whitespace.
+func isValidSQLIdentifier(s string) bool {
+	if s == "" || len(s) > 128 {
+		return false
+	}
+	return validIdentifier.MatchString(s)
+}
 
 // ensureIndexes creates database indexes for columns that are frequently
 // queried but lack indexes in the original migration SQL. This function is
@@ -100,7 +114,25 @@ func ensureIndexes() {
 // createIndexIfNotExists creates an index if it does not already exist.
 // For PostgreSQL and SQLite, uses CREATE INDEX IF NOT EXISTS.
 // For MySQL, attempts creation and silently ignores "Duplicate key name" errors.
+//
+// All identifiers (table, indexName, columns) are validated against a safe
+// pattern to prevent SQL injection through string concatenation.
 func createIndexIfNotExists(table, indexName, columns string) error {
+	// Validate all SQL identifiers to prevent injection (gosec G201).
+	if !isValidSQLIdentifier(table) {
+		return fmt.Errorf("createIndexIfNotExists: %w: table=%q", ErrInvalidIdentifier, table)
+	}
+	if !isValidSQLIdentifier(indexName) {
+		return fmt.Errorf("createIndexIfNotExists: %w: index=%q", ErrInvalidIdentifier, indexName)
+	}
+	// Columns may contain commas for composite indexes (e.g. "org_id, pipe_id"),
+	// so split and validate each part individually.
+	for _, col := range strings.Split(columns, ",") {
+		trimmed := strings.TrimSpace(col)
+		if !isValidSQLIdentifier(trimmed) {
+			return fmt.Errorf("createIndexIfNotExists: %w: column=%q", ErrInvalidIdentifier, trimmed)
+		}
+	}
 	var sql string
 	if comm.IsMySQL {
 		// MySQL doesn't support IF NOT EXISTS for CREATE INDEX.
