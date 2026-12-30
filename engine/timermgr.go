@@ -33,9 +33,18 @@ func StartTimerEngine() *TimerEngine {
 	go func() {
 		defer util.RecoverLog("TimerEngine.main")
 		c.refresh()
+		// Use a ticker instead of time.Sleep(10ms) to avoid busy-waiting.
+		// Timer triggers fire at minute granularity at best, so 500ms
+		// is more than responsive enough while using far less CPU.
+		ticker := time.NewTicker(500 * time.Millisecond)
+		defer ticker.Stop()
 		for comm.Ctx.Err() == nil {
-			c.run()
-			time.Sleep(time.Millisecond * 10)
+			select {
+			case <-comm.Ctx.Done():
+				return
+			case <-ticker.C:
+				c.run()
+			}
 		}
 	}()
 	return c
@@ -65,7 +74,6 @@ func (c *TimerEngine) execItem(v *timerExec) {
 				defer util.RecoverLog("TimerEngine.delete")
 				c.Delete(id)
 			}(v.tt.Id)
-			time.Sleep(time.Millisecond * 10)
 		case 1:
 			v.tick = now.Add(time.Minute)
 		case 2:

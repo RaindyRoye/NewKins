@@ -1,6 +1,22 @@
 package bean
 
-import "errors"
+import (
+	"errors"
+	"fmt"
+)
+
+// Sentinel errors for trigger validation.
+// Use with errors.Is() to check for specific validation failures.
+var (
+	// ErrPipelineIDRequired is returned when a trigger is missing its pipeline ID.
+	ErrPipelineIDRequired = errors.New("pipeline ID is required")
+	// ErrTriggerTypeRequired is returned when a trigger type is not specified.
+	ErrTriggerTypeRequired = errors.New("trigger type is required")
+	// ErrTriggerNameRequired is returned when a trigger name is missing.
+	ErrTriggerNameRequired = errors.New("trigger name is required")
+	// ErrTriggerParamsRequired is returned when trigger parameters are empty.
+	ErrTriggerParamsRequired = errors.New("trigger params is required")
+)
 
 type TriggerParam struct {
 	Id         string `json:"id"`
@@ -14,16 +30,16 @@ type TriggerParam struct {
 
 func (c *TriggerParam) Check() error {
 	if c.PipelineId == "" {
-		return errors.New("pipeline ID is required")
+		return fmt.Errorf("%w", ErrPipelineIDRequired)
 	}
 	if c.Types == "" {
-		return errors.New("trigger type is required")
+		return fmt.Errorf("%w", ErrTriggerTypeRequired)
 	}
 	if c.Name == "" {
-		return errors.New("trigger name is required")
+		return fmt.Errorf("%w", ErrTriggerNameRequired)
 	}
 	if c.Params == "" {
-		return errors.New("trigger params is required")
+		return fmt.Errorf("%w", ErrTriggerParamsRequired)
 	}
 	return nil
 }
