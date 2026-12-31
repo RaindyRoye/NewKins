@@ -133,6 +133,7 @@ func (c *TimerEngine) resetOne(tmr *model.TTrigger) (rterr error) {
 				}
 				c.tasks[tmr.Id] = t
 			}
+			t.tt = tmr
 			t.typ = typ
 			t.tms = tms
 			t.tick = tms
@@ -147,6 +148,7 @@ func (c *TimerEngine) resetOne(tmr *model.TTrigger) (rterr error) {
 			}
 			c.tasks[tmr.Id] = t
 		}
+		t.tt = tmr
 		t.typ = typ
 		t.tms = tms
 		switch typ {
