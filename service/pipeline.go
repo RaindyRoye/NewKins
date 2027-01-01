@@ -17,6 +17,9 @@ import (
 )
 
 func Run(ctx context.Context, uid, pipeId, sha, event string) (*model.TPipelineVersion, *runtime.Build, error) {
+	if comm.Db == nil {
+		return nil, nil, ErrDbNotReady
+	}
 	tpipe := &model.TPipelineConf{}
 	ok, err := comm.Db.Context(ctx).Where("pipeline_id=?", pipeId).Get(tpipe)
 	if err != nil {
@@ -37,6 +40,9 @@ func Run(ctx context.Context, uid, pipeId, sha, event string) (*model.TPipelineV
 }
 
 func ReBuild(ctx context.Context, uid string, tvp *model.TPipelineVersion) (*model.TPipelineVersion, *runtime.Build, error) {
+	if comm.Db == nil {
+		return nil, nil, ErrDbNotReady
+	}
 	tpipe := &model.TPipelineConf{}
 	ok, err := comm.Db.Context(ctx).Where("pipeline_id=?", tvp.PipelineId).Get(tpipe)
 	if err != nil {
@@ -58,6 +64,9 @@ func ReBuild(ctx context.Context, uid string, tvp *model.TPipelineVersion) (*mod
 
 func preBuild(ctx context.Context, uid string, pipe *bean.Pipeline, tpipe *model.TPipelineConf, sha, event string,
 	tvp ...*model.TPipelineVersion) (*model.TPipelineVersion, *runtime.Build, error) {
+	if comm.Db == nil {
+		return nil, nil, ErrDbNotReady
+	}
 	db := comm.Db.Context(ctx)
 	tp := &model.TPipeline{}
 	ok, err := db.Where("id=? and deleted != 1", tpipe.PipelineId).Get(tp)
@@ -363,6 +372,9 @@ func BatchBuildCounts(ctx context.Context, pipelineIds []string) (map[string]int
 	if len(pipelineIds) == 0 {
 		return map[string]int64{}, nil
 	}
+	if comm.Db == nil {
+		return nil, ErrDbNotReady
+	}
 	type buildCount struct {
 		PipelineId string `xorm:"pipeline_id"`
 		Cnt        int64  `xorm:"cnt"`
@@ -390,6 +402,9 @@ func BatchBuildCounts(ctx context.Context, pipelineIds []string) (map[string]int
 func BatchLatestBuilds(ctx context.Context, pipelineIds []string) (map[string]*model.RunBuild, error) {
 	if len(pipelineIds) == 0 {
 		return map[string]*model.RunBuild{}, nil
+	}
+	if comm.Db == nil {
+		return nil, ErrDbNotReady
 	}
 	var builds []*model.RunBuild
 	// Use xorm In() builder for proper slice expansion, with correlated subquery
@@ -419,6 +434,9 @@ func BatchLatestBuildsForVersions(ctx context.Context, versionIds []string) (map
 	if len(versionIds) == 0 {
 		return map[string]*model.RunBuild{}, nil
 	}
+	if comm.Db == nil {
+		return nil, ErrDbNotReady
+	}
 	var builds []*model.RunBuild
 	// Use xorm In() builder for proper slice expansion, with correlated subquery
 	err := comm.Db.Context(ctx).
@@ -446,6 +464,9 @@ func BatchGetUsers(ctx context.Context, uids []string) (map[string]*model.TUser,
 	if len(uids) == 0 {
 		return map[string]*model.TUser{}, nil
 	}
+	if comm.Db == nil {
+		return nil, ErrDbNotReady
+	}
 	var users []*model.TUser
 	err := comm.Db.Context(ctx).In("id", uids).Find(&users)
 	if err != nil {
@@ -463,6 +484,9 @@ func BatchGetUsers(ctx context.Context, uids []string) (map[string]*model.TUser,
 func BatchCountArtifactPackages(ctx context.Context, repoIds []string) (map[string]int64, error) {
 	if len(repoIds) == 0 {
 		return map[string]int64{}, nil
+	}
+	if comm.Db == nil {
+		return nil, ErrDbNotReady
 	}
 	result := make(map[string]int64)
 	type countRow struct {
@@ -489,6 +513,9 @@ func BatchCountArtifactPackages(ctx context.Context, repoIds []string) (map[stri
 func BatchCountArtifactVersions(ctx context.Context, packageIds []string) (map[string]int64, error) {
 	if len(packageIds) == 0 {
 		return map[string]int64{}, nil
+	}
+	if comm.Db == nil {
+		return nil, ErrDbNotReady
 	}
 	result := make(map[string]int64)
 	type countRow struct {

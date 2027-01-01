@@ -19,7 +19,7 @@ func GetUser(uid string) (*model.TUser, bool) {
 
 // GetUserCtx fetches a user by ID with the provided context for cancellation/timeout.
 func GetUserCtx(ctx context.Context, uid string) (*model.TUser, bool) {
-	if uid == "" {
+	if comm.Db == nil || uid == "" {
 		return nil, false
 	}
 	e := &model.TUser{}
@@ -38,7 +38,7 @@ func GetUserInfo(uid string) (*model.TUserInfo, bool) {
 
 // GetUserInfoCtx fetches user info by ID with the provided context.
 func GetUserInfoCtx(ctx context.Context, uid string) (*model.TUserInfo, bool) {
-	if uid == "" {
+	if comm.Db == nil || uid == "" {
 		return nil, false
 	}
 	e := &model.TUserInfo{Id: uid}
@@ -57,6 +57,9 @@ func FindUserName(name string) (*model.TUser, bool) {
 
 // FindUserNameCtx looks up a user by name with the provided context.
 func FindUserNameCtx(ctx context.Context, name string) (*model.TUser, bool) {
+	if comm.Db == nil {
+		return nil, false
+	}
 	e := &model.TUser{}
 	ok, err := comm.Db.Context(ctx).Where("name=?", name).Get(e)
 	if err != nil {
@@ -180,6 +183,9 @@ func GetUserOrg(uid, orgId string) (*model.TUserOrg, bool) {
 
 // GetUserOrgCtx is the context-aware version of GetUserOrg.
 func GetUserOrgCtx(ctx context.Context, uid, orgId string) (*model.TUserOrg, bool) {
+	if comm.Db == nil {
+		return nil, false
+	}
 	torg := &model.TOrg{}
 	ok := GetIdOrAidCtx(ctx, orgId, torg)
 	if !ok {
@@ -210,6 +216,9 @@ func NewOrgPerm(lgusr *model.TUser, orgId string) *OrgPerm {
 
 // NewOrgPermCtx is the context-aware version of NewOrgPerm.
 func NewOrgPermCtx(ctx context.Context, lgusr *model.TUser, orgId string) *OrgPerm {
+	if comm.Db == nil {
+		return &OrgPerm{lgusr: lgusr}
+	}
 	c := &OrgPerm{lgusr: lgusr}
 	org := &model.TOrg{}
 	ok := false
@@ -332,6 +341,9 @@ func NewPipePerm(lgusr *model.TUser, pipeId string) *PipePerm {
 
 // NewPipePermCtx is the context-aware version of NewPipePerm.
 func NewPipePermCtx(ctx context.Context, lgusr *model.TUser, pipeId string) *PipePerm {
+	if comm.Db == nil {
+		return &PipePerm{lgusr: lgusr}
+	}
 	c := &PipePerm{lgusr: lgusr}
 	pipe := &model.TPipeline{}
 	ok := false

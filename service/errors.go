@@ -35,6 +35,10 @@ var (
 	// ErrPermissionDenied is returned when the trigger creator lacks required permissions.
 	ErrPermissionDenied = errors.New("permission denied")
 
+	// ErrDbNotReady is returned when the database is not initialized (comm.Db is nil).
+	// This typically occurs in tests or during early startup before DB setup completes.
+	ErrDbNotReady = errors.New("database not initialized")
+
 	// ErrParamDataNil is returned when parameter data is nil.
 	ErrParamDataNil = errors.New("parameter data is nil")
 
