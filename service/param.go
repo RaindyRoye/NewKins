@@ -19,6 +19,9 @@ func FindParam(key string) (*model.TParam, bool) {
 
 // FindParamCtx looks up a param by name with the provided context for cancellation/timeout.
 func FindParamCtx(ctx context.Context, key string) (*model.TParam, bool) {
+	if comm.Db == nil {
+		return nil, false
+	}
 	e := &model.TParam{}
 	ok, err := comm.Db.Context(ctx).Where("name=?", key).Get(e)
 	if err != nil {
@@ -35,6 +38,9 @@ func SetParam(key string, data []byte, tit ...string) error {
 
 // SetParamCtx creates or updates a param with the provided context.
 func SetParamCtx(ctx context.Context, key string, data []byte, tit ...string) error {
+	if comm.Db == nil {
+		return ErrDbNotReady
+	}
 	var err error
 	db := comm.Db.Context(ctx)
 	e, ok := FindParamCtx(ctx, key)

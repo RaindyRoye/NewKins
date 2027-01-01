@@ -18,6 +18,9 @@ func GetIdOrAid(id any, e any) bool {
 
 // GetIdOrAidCtx is the context-aware version of GetIdOrAid.
 func GetIdOrAidCtx(ctx context.Context, id any, e any) bool {
+	if comm.Db == nil {
+		return false
+	}
 	if id == nil || e == nil {
 		return false
 	}
@@ -54,6 +57,9 @@ func GetIdOrAidECtx(ctx context.Context, id any, e any) (bool, error) {
 	if v, ok := id.(string); ok && v == "" {
 		return false, nil
 	}
+	if comm.Db == nil {
+		return false, ErrDbNotReady
+	}
 	ok, err := comm.Db.Context(ctx).Where("id=?", id).Get(e)
 	if err != nil {
 		return false, fmt.Errorf("GetIdOrAidE(id=%v): %w", id, err)
@@ -72,6 +78,9 @@ func GetIdOrAidECtx(ctx context.Context, id any, e any) (bool, error) {
 func BatchOrgPipeCounts(ctx context.Context, orgIds []string) (map[string]int64, error) {
 	if len(orgIds) == 0 {
 		return map[string]int64{}, nil
+	}
+	if comm.Db == nil {
+		return nil, ErrDbNotReady
 	}
 	type orgCount struct {
 		OrgId string `xorm:"org_id"`
@@ -97,6 +106,9 @@ func BatchOrgPipeCounts(ctx context.Context, orgIds []string) (map[string]int64,
 func BatchOrgUserCounts(ctx context.Context, orgIds []string) (map[string]int64, error) {
 	if len(orgIds) == 0 {
 		return map[string]int64{}, nil
+	}
+	if comm.Db == nil {
+		return nil, ErrDbNotReady
 	}
 	type orgCount struct {
 		OrgId string `xorm:"org_id"`

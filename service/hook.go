@@ -30,6 +30,9 @@ func TriggerHook(tt *model.TTrigger, req *http.Request) (rb *runtime.Build, err 
 // database operations and cancellation. The req parameter is used to parse
 // the webhook payload from the HTTP request body and headers.
 func TriggerHookCtx(ctx context.Context, tt *model.TTrigger, req *http.Request) (rb *runtime.Build, err error) {
+	if comm.Db == nil {
+		return nil, ErrDbNotReady
+	}
 	tvpId := ""
 	infos := "{}"
 	defer func() {
@@ -115,7 +118,12 @@ func TriggerHookCtx(ctx context.Context, tt *model.TTrigger, req *http.Request) 
 	return rb, nil
 }
 
+// TriggerWeb processes a webhook trigger with an explicit context for
+// database operations and cancellation.
 func TriggerWeb(ctx context.Context, tt *model.TTrigger, secret string) (rb *runtime.Build, err error) {
+	if comm.Db == nil {
+		return nil, ErrDbNotReady
+	}
 	tvpId := ""
 	defer func() {
 		ttr := &model.TTriggerRun{
@@ -162,7 +170,12 @@ func TriggerWeb(ctx context.Context, tt *model.TTrigger, secret string) (rb *run
 	tvpId = tvp.Id
 	return rb, nil
 }
+// TriggerTimer processes a timer trigger with an explicit context for
+// database operations and cancellation.
 func TriggerTimer(ctx context.Context, tt *model.TTrigger) (rb *runtime.Build, err error) {
+	if comm.Db == nil {
+		return nil, ErrDbNotReady
+	}
 	ttr := &model.TTriggerRun{
 		Id:      utils.NewXid(),
 		Tid:     tt.Id,
