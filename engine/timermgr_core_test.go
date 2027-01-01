@@ -39,7 +39,7 @@ func TestTimerEngineRunExecutesDueTimers(t *testing.T) {
 	if timer == nil {
 		t.Fatal("timer should still exist after run")
 	}
-	
+
 	// For type 1 (minute), tick should be updated to next minute
 	if !timer.tick.After(dueTime) {
 		t.Errorf("expected tick to be updated, got %v", timer.tick)
@@ -139,7 +139,7 @@ func TestTimerEngineExecItemReschedulesMinuteTimer(t *testing.T) {
 
 	expectedNext := before.Add(time.Minute)
 	tolerance := 2 * time.Second
-	
+
 	if timer.tick.Before(expectedNext.Add(-tolerance)) || timer.tick.After(expectedNext.Add(tolerance)) {
 		t.Errorf("expected tick around %v, got %v", expectedNext, timer.tick)
 	}
@@ -174,7 +174,7 @@ func TestTimerEngineExecItemReschedulesHourTimer(t *testing.T) {
 
 	expectedNext := before.Add(time.Hour)
 	tolerance := 2 * time.Second
-	
+
 	if timer.tick.Before(expectedNext.Add(-tolerance)) || timer.tick.After(expectedNext.Add(tolerance)) {
 		t.Errorf("expected tick around %v, got %v", expectedNext, timer.tick)
 	}

@@ -2,6 +2,7 @@ package engine
 
 import (
 	"context"
+	"fmt"
 	"time"
 
 	"github.com/gokins/core/common"
@@ -9,8 +10,11 @@ import (
 	"github.com/gokins/gokins/comm"
 	"github.com/gokins/gokins/model"
 	"github.com/gokins/gokins/util"
-	"github.com/sirupsen/logrus"
 )
+
+// errDbNotReady is returned when comm.Db is nil, typically during tests
+// or before the database has been initialized.
+var errDbNotReady = fmt.Errorf("database not initialized")
 
 // taskCtx returns the BuildTask's own context if available (which has a timeout
 // bounded to the build deadline), otherwise falls back to the global comm.Ctx.
@@ -23,8 +27,12 @@ func (c *BuildTask) taskCtx() context.Context {
 	return comm.Ctx
 }
 
-func (c *BuildTask) updateBuild(build *runtime.Build) {
-	defer util.RecoverLog("BuildTask.updateBuild")
+func (c *BuildTask) updateBuild(build *runtime.Build) (rterr error) {
+	defer util.RecoverResult(&rterr, "BuildTask.updateBuild")
+
+	if comm.Db == nil {
+		return errDbNotReady
+	}
 
 	ctx := c.taskCtx()
 
@@ -36,50 +44,63 @@ func (c *BuildTask) updateBuild(build *runtime.Build) {
 		Finished: build.Finished,
 		Updated:  time.Now(),
 	}
-	_, err := comm.Db.Context(ctx).Cols("status", "event", "error", "started", "finished", "updated").
-		Where("id=?", build.Id).Update(e)
-	if err != nil {
-		logrus.Errorf("BuildTask.updateBuild db err:%v", err)
+	if _, err := comm.Db.Context(ctx).Cols("status", "event", "error", "started", "finished", "updated").
+		Where("id=?", build.Id).Update(e); err != nil {
+		return fmt.Errorf("update build %s: %w", build.Id, err)
 	}
 
 	if !common.BuildStatusEnded(e.Status) {
-		return
+		return nil
 	}
+	return c.cancelBuildChildren(ctx, build.Id)
+}
+
+// cancelBuildChildren marks all non-terminal stages, steps, and commands
+// under the given build as cancelled. This is called when a build reaches
+// a terminal status to ensure no orphaned running records remain.
+func (c *BuildTask) cancelBuildChildren(ctx context.Context, buildID string) (rterr error) {
+	defer util.RecoverResult(&rterr, "BuildTask.cancelBuildChildren")
+	if comm.Db == nil {
+		return errDbNotReady
+	}
+	now := time.Now()
 	stge := &model.TStage{
 		Status:   common.BuildStatusCancel,
-		Finished: time.Now(),
-		Updated:  time.Now(),
+		Finished: now,
+		Updated:  now,
 	}
-	_, err = comm.Db.Context(ctx).Cols("status", "finished", "updated").
+	if _, err := comm.Db.Context(ctx).Cols("status", "finished", "updated").
 		Where("build_id=? and `status`!=? and `status`!=? and `status`!=?",
-			build.Id, common.BuildStatusOk, common.BuildStatusError, common.BuildStatusCancel).Update(stge)
-	if err != nil {
-		logrus.Errorf("BuildTask.updateBuild stage err:%v", err)
+			buildID, common.BuildStatusOk, common.BuildStatusError, common.BuildStatusCancel).Update(stge); err != nil {
+		return fmt.Errorf("cancel stages for build %s: %w", buildID, err)
 	}
 	stpe := &model.TStep{
 		Status:   common.BuildStatusCancel,
-		Finished: time.Now(),
-		Updated:  time.Now(),
+		Finished: now,
+		Updated:  now,
 	}
-	_, err = comm.Db.Context(ctx).Cols("status", "finished", "updated").
+	if _, err := comm.Db.Context(ctx).Cols("status", "finished", "updated").
 		Where("build_id=? and `status`!=? and `status`!=? and `status`!=?",
-			build.Id, common.BuildStatusOk, common.BuildStatusError, common.BuildStatusCancel).Update(stpe)
-	if err != nil {
-		logrus.Errorf("BuildTask.updateBuild step err:%v", err)
+			buildID, common.BuildStatusOk, common.BuildStatusError, common.BuildStatusCancel).Update(stpe); err != nil {
+		return fmt.Errorf("cancel steps for build %s: %w", buildID, err)
 	}
 	cmde := &model.TCmdLine{
 		Status:   common.BuildStatusCancel,
-		Finished: time.Now(),
+		Finished: now,
 	}
-	_, err = comm.Db.Context(ctx).Cols("status", "finished").
+	if _, err := comm.Db.Context(ctx).Cols("status", "finished").
 		Where("build_id=? and `status`!=? and `status`!=? and `status`!=?",
-			build.Id, common.BuildStatusOk, common.BuildStatusError, common.BuildStatusCancel).Update(cmde)
-	if err != nil {
-		logrus.Errorf("BuildTask.updateBuild cmd err:%v", err)
+			buildID, common.BuildStatusOk, common.BuildStatusError, common.BuildStatusCancel).Update(cmde); err != nil {
+		return fmt.Errorf("cancel cmds for build %s: %w", buildID, err)
 	}
+	return nil
 }
-func (c *BuildTask) updateStage(stage *runtime.Stage) {
-	defer util.RecoverLog("BuildTask.updateStage")
+
+func (c *BuildTask) updateStage(stage *runtime.Stage) (rterr error) {
+	defer util.RecoverResult(&rterr, "BuildTask.updateStage")
+	if comm.Db == nil {
+		return errDbNotReady
+	}
 
 	ctx := c.taskCtx()
 
@@ -90,29 +111,44 @@ func (c *BuildTask) updateStage(stage *runtime.Stage) {
 		Finished: stage.Finished,
 		Updated:  time.Now(),
 	}
-	_, err := comm.Db.Context(ctx).Cols("status", "error", "started", "finished", "updated").
-		Where("id=?", stage.Id).Update(e)
-	if err != nil {
-		logrus.Errorf("BuildTask.updateStage db err:%v", err)
+	if _, err := comm.Db.Context(ctx).Cols("status", "error", "started", "finished", "updated").
+		Where("id=?", stage.Id).Update(e); err != nil {
+		return fmt.Errorf("update stage %s: %w", stage.Id, err)
 	}
 
 	if !common.BuildStatusEnded(e.Status) {
-		return
+		return nil
 	}
+	return c.cancelStageChildren(ctx, stage.Id)
+}
+
+// cancelStageChildren marks all non-terminal steps under the given stage
+// as cancelled. This is called when a stage reaches a terminal status to
+// ensure no orphaned running records remain.
+func (c *BuildTask) cancelStageChildren(ctx context.Context, stageID string) (rterr error) {
+	defer util.RecoverResult(&rterr, "BuildTask.cancelStageChildren")
+	if comm.Db == nil {
+		return errDbNotReady
+	}
+	now := time.Now()
 	stpe := &model.TStep{
 		Status:   common.BuildStatusCancel,
-		Finished: time.Now(),
-		Updated:  time.Now(),
+		Finished: now,
+		Updated:  now,
 	}
-	_, err = comm.Db.Context(ctx).Cols("status", "finished", "updated").
+	if _, err := comm.Db.Context(ctx).Cols("status", "finished", "updated").
 		Where("stage_id=? and `status`!=? and `status`!=? and `status`!=?",
-			stage.Id, common.BuildStatusOk, common.BuildStatusError, common.BuildStatusCancel).Update(stpe)
-	if err != nil {
-		logrus.Errorf("BuildTask.updateStage step err:%v", err)
+			stageID, common.BuildStatusOk, common.BuildStatusError, common.BuildStatusCancel).Update(stpe); err != nil {
+		return fmt.Errorf("cancel steps for stage %s: %w", stageID, err)
 	}
+	return nil
 }
-func (c *BuildTask) updateStep(job *jobSync) {
-	defer util.RecoverLog("BuildTask.updateStep")
+
+func (c *BuildTask) updateStep(job *jobSync) (rterr error) {
+	defer util.RecoverResult(&rterr, "BuildTask.updateStep")
+	if comm.Db == nil {
+		return errDbNotReady
+	}
 
 	ctx := c.taskCtx()
 
@@ -127,28 +163,43 @@ func (c *BuildTask) updateStep(job *jobSync) {
 		Finished: job.step.Finished,
 		Updated:  time.Now(),
 	}
-	_, err := comm.Db.Context(ctx).Cols("status", "event", "error", "exit_code", "started", "finished", "updated").
-		Where("id=?", job.step.Id).Update(e)
-	if err != nil {
-		logrus.Errorf("BuildTask.updateStep db err:%v", err)
+	if _, err := comm.Db.Context(ctx).Cols("status", "event", "error", "exit_code", "started", "finished", "updated").
+		Where("id=?", job.step.Id).Update(e); err != nil {
+		return fmt.Errorf("update step %s: %w", job.step.Id, err)
 	}
 
 	if !common.BuildStatusEnded(e.Status) {
-		return
+		return nil
 	}
+	return c.cancelStepChildren(ctx, job.step.Id)
+}
+
+// cancelStepChildren marks all non-terminal commands under the given step
+// as cancelled. This is called when a step reaches a terminal status to
+// ensure no orphaned running records remain.
+func (c *BuildTask) cancelStepChildren(ctx context.Context, stepID string) (rterr error) {
+	defer util.RecoverResult(&rterr, "BuildTask.cancelStepChildren")
+	if comm.Db == nil {
+		return errDbNotReady
+	}
+	now := time.Now()
 	cmde := &model.TCmdLine{
 		Status:   common.BuildStatusCancel,
-		Finished: time.Now(),
+		Finished: now,
 	}
-	_, err = comm.Db.Context(ctx).Cols("status", "finished").
+	if _, err := comm.Db.Context(ctx).Cols("status", "finished").
 		Where("step_id=? and `status`!=? and `status`!=? and `status`!=?",
-			job.step.Id, common.BuildStatusOk, common.BuildStatusError, common.BuildStatusCancel).Update(cmde)
-	if err != nil {
-		logrus.Errorf("BuildTask.updateStep cmd err:%v", err)
+			stepID, common.BuildStatusOk, common.BuildStatusError, common.BuildStatusCancel).Update(cmde); err != nil {
+		return fmt.Errorf("cancel cmds for step %s: %w", stepID, err)
 	}
+	return nil
 }
-func (c *BuildTask) updateStepCmd(cmd *cmdSync) {
-	defer util.RecoverLog("BuildTask.updateStepCmd")
+
+func (c *BuildTask) updateStepCmd(cmd *cmdSync) (rterr error) {
+	defer util.RecoverResult(&rterr, "BuildTask.updateStepCmd")
+	if comm.Db == nil {
+		return errDbNotReady
+	}
 
 	ctx := c.taskCtx()
 
@@ -167,8 +218,8 @@ func (c *BuildTask) updateStepCmd(cmd *cmdSync) {
 		cmde.Finished = cmd.finished
 		cols = append(cols, "finished")
 	}
-	_, err := comm.Db.Context(ctx).Cols(cols...).Where("id=?", cmd.cmd.Id).Update(cmde)
-	if err != nil {
-		logrus.Errorf("BuildTask.updateStepCmd db err:%v", err)
+	if _, err := comm.Db.Context(ctx).Cols(cols...).Where("id=?", cmd.cmd.Id).Update(cmde); err != nil {
+		return fmt.Errorf("update cmd %s: %w", cmd.cmd.Id, err)
 	}
+	return nil
 }
