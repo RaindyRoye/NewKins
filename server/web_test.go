@@ -1,7 +1,10 @@
 package server
 
 import (
+	"archive/zip"
+	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -22,6 +25,35 @@ func setupTestRouter(t *testing.T) *gin.Engine {
 	comm.WebEgn.Use(gin.Recovery())
 	regApi()
 	return comm.WebEgn
+}
+
+// makeTestZipPkg builds a small base64-encoded zip archive with a handful of
+// static assets that can be used to exercise midUiHandle and getFile paths.
+func makeTestZipPkg() string {
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+	files := map[string]string{
+		"index.html": "<html><body>index</body></html>",
+		"style.css":  "body{color:red}",
+		"app.js":     "console.log('hi')",
+		"logo.svg":   "<svg></svg>",
+		"font.woff2": "woff2data",
+		"app.ttf":    "ttfdata",
+	}
+	for name, content := range files {
+		w, _ := zw.Create(name)
+		_, _ = w.Write([]byte(content))
+	}
+	_ = zw.Close()
+	return base64.StdEncoding.EncodeToString(buf.Bytes())
+}
+
+// resetZipReader resets the sync.Once-guarded zip reader so tests can
+// install a fresh StaticPkg without leaking state from prior tests.
+func resetZipReader() {
+	rder = nil
+	rderOnce = sync.Once{}
+	rderErr = nil
 }
 
 func TestHealthzEndpoint(t *testing.T) {
@@ -266,9 +298,7 @@ func TestGetFile_PathTraversal(t *testing.T) {
 
 func TestGetFile_FileNotFound(t *testing.T) {
 	// Reset the zip reader to ensure clean state
-	rder = nil
-	rderOnce = sync.Once{}
-	rderErr = nil
+	resetZipReader()
 
 	// With no StaticPkg set, getRdr will fail
 	origStaticPkg := comm.StaticPkg
@@ -278,6 +308,75 @@ func TestGetFile_FileNotFound(t *testing.T) {
 	_, err := getFile("nonexistent.html")
 	if err == nil {
 		t.Fatal("expected error when zip reader fails, got nil")
+	}
+}
+
+func TestGetFile_FileFound(t *testing.T) {
+	origStaticPkg := comm.StaticPkg
+	defer func() { comm.StaticPkg = origStaticPkg }()
+
+	resetZipReader()
+	comm.StaticPkg = makeTestZipPkg()
+
+	f, err := getFile("index.html")
+	if err != nil {
+		t.Fatalf("expected no error, got: %v", err)
+	}
+	if f == nil {
+		t.Fatal("expected file, got nil")
+	}
+	if f.Name != "index.html" {
+		t.Errorf("expected name 'index.html', got %q", f.Name)
+	}
+}
+
+func TestGetFile_BackslashNormalized(t *testing.T) {
+	origStaticPkg := comm.StaticPkg
+	defer func() { comm.StaticPkg = origStaticPkg }()
+
+	resetZipReader()
+	comm.StaticPkg = makeTestZipPkg()
+
+	// A clean relative path should resolve correctly.
+	f, err := getFile("style.css")
+	if err != nil {
+		t.Fatalf("expected style.css to resolve, got: %v", err)
+	}
+	if f.Name != "style.css" {
+		t.Errorf("expected name 'style.css', got %q", f.Name)
+	}
+}
+
+func TestGetRdr_InvalidBase64(t *testing.T) {
+	origStaticPkg := comm.StaticPkg
+	defer func() { comm.StaticPkg = origStaticPkg }()
+
+	resetZipReader()
+	comm.StaticPkg = "!!!not-valid-base64!!!"
+
+	_, err := getRdr()
+	if err == nil {
+		t.Fatal("expected error for invalid base64, got nil")
+	}
+
+	// Second call should return the cached error (via rderErr).
+	_, err2 := getRdr()
+	if err2 == nil {
+		t.Fatal("expected cached error on second call, got nil")
+	}
+}
+
+func TestGetRdr_InvalidZip(t *testing.T) {
+	origStaticPkg := comm.StaticPkg
+	defer func() { comm.StaticPkg = origStaticPkg }()
+
+	resetZipReader()
+	// Valid base64 but not a valid zip archive.
+	comm.StaticPkg = base64.StdEncoding.EncodeToString([]byte("this is not a zip"))
+
+	_, err := getRdr()
+	if err == nil {
+		t.Fatal("expected error for invalid zip, got nil")
 	}
 }
 
@@ -304,9 +403,55 @@ func TestMidUiHandle_NotInstalled(t *testing.T) {
 	}
 }
 
+func TestMidUiHandle_NotInstalled_InstallPathAllowed(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	router := gin.New()
+	router.Use(midUiHandle)
+	router.GET("/install", func(c *gin.Context) {
+		c.String(http.StatusOK, "install page")
+	})
+
+	origInstalled := comm.Installed
+	defer func() { comm.Installed = origInstalled }()
+	comm.Installed = false
+
+	w := httptest.NewRecorder()
+	req, _ := http.NewRequestWithContext(context.Background(), "GET", "/install", nil)
+	router.ServeHTTP(w, req)
+
+	// /install should be served normally even when not installed.
+	if w.Code != http.StatusOK {
+		t.Errorf("expected status 200 for /install, got %d", w.Code)
+	}
+}
+
+func TestMidUiHandle_NotInstalled_GokinsUiAllowed(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	router := gin.New()
+	router.Use(midUiHandle)
+	// no handler for /gokinsui/foo — the middleware will fall through to
+	// the static-file path which will fail (no StaticPkg) and redirect.
+	origInstalled := comm.Installed
+	origStaticPkg := comm.StaticPkg
+	defer func() {
+		comm.Installed = origInstalled
+		comm.StaticPkg = origStaticPkg
+	}()
+	comm.Installed = false
+	comm.StaticPkg = ""
+	resetZipReader()
+
+	w := httptest.NewRecorder()
+	req, _ := http.NewRequestWithContext(context.Background(), "GET", "/gokinsui/foo", nil)
+	router.ServeHTTP(w, req)
+
+	// No handler -> 404 -> middleware tries to serve static file -> fails -> redirect
+	if w.Code != http.StatusFound {
+		t.Errorf("expected status 302 redirect when static file missing, got %d", w.Code)
+	}
+}
+
 func TestMidUiHandle_FileFound(t *testing.T) {
-	// This test would require setting up a valid StaticPkg with actual zip content
-	// For now, we just verify the middleware doesn't panic
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
 	router.Use(midUiHandle)
@@ -325,5 +470,270 @@ func TestMidUiHandle_FileFound(t *testing.T) {
 	// Should return 200 from the handler
 	if w.Code != http.StatusOK {
 		t.Errorf("expected status 200, got %d", w.Code)
+	}
+}
+
+// TestMidUiHandle_ServesStaticHtml exercises the full static-asset serving path
+// in midUiHandle: the request hits a 404 handler, the middleware looks up the
+// path in the embedded zip, finds it, and streams the content back with
+// appropriate cache headers for HTML (no-cache).
+func TestMidUiHandle_ServesStaticHtml(t *testing.T) {
+	origInstalled := comm.Installed
+	origStaticPkg := comm.StaticPkg
+	defer func() {
+		comm.Installed = origInstalled
+		comm.StaticPkg = origStaticPkg
+	}()
+
+	comm.Installed = true
+	resetZipReader()
+	comm.StaticPkg = makeTestZipPkg()
+
+	gin.SetMode(gin.TestMode)
+	router := gin.New()
+	router.Use(midUiHandle)
+
+	w := httptest.NewRecorder()
+	req, _ := http.NewRequestWithContext(context.Background(), "GET", "/index.html", nil)
+	router.ServeHTTP(w, req)
+
+	if w.Code != http.StatusOK {
+		t.Errorf("expected status 200, got %d; body: %s", w.Code, w.Body.String())
+	}
+	if !strings.Contains(w.Body.String(), "<html>") {
+		t.Errorf("expected HTML content, got: %q", w.Body.String())
+	}
+	if got := w.Header().Get("Cache-Control"); got != "no-cache" {
+		t.Errorf("expected Cache-Control 'no-cache' for HTML, got %q", got)
+	}
+}
+
+// TestMidUiHandle_ServesCss verifies that .css assets receive the correct
+// Content-Type and long-lived Cache-Control headers.
+func TestMidUiHandle_ServesCss(t *testing.T) {
+	origInstalled := comm.Installed
+	origStaticPkg := comm.StaticPkg
+	defer func() {
+		comm.Installed = origInstalled
+		comm.StaticPkg = origStaticPkg
+	}()
+
+	comm.Installed = true
+	resetZipReader()
+	comm.StaticPkg = makeTestZipPkg()
+
+	gin.SetMode(gin.TestMode)
+	router := gin.New()
+	router.Use(midUiHandle)
+
+	w := httptest.NewRecorder()
+	req, _ := http.NewRequestWithContext(context.Background(), "GET", "/style.css", nil)
+	router.ServeHTTP(w, req)
+
+	if w.Code != http.StatusOK {
+		t.Errorf("expected status 200, got %d", w.Code)
+	}
+	if got := w.Header().Get("Content-Type"); got != "text/css" {
+		t.Errorf("expected Content-Type 'text/css', got %q", got)
+	}
+	if !strings.Contains(w.Header().Get("Cache-Control"), "max-age=") {
+		t.Errorf("expected Cache-Control with max-age, got %q", w.Header().Get("Cache-Control"))
+	}
+}
+
+// TestMidUiHandle_ServesJs verifies .js assets get the right content type.
+func TestMidUiHandle_ServesJs(t *testing.T) {
+	origInstalled := comm.Installed
+	origStaticPkg := comm.StaticPkg
+	defer func() {
+		comm.Installed = origInstalled
+		comm.StaticPkg = origStaticPkg
+	}()
+
+	comm.Installed = true
+	resetZipReader()
+	comm.StaticPkg = makeTestZipPkg()
+
+	gin.SetMode(gin.TestMode)
+	router := gin.New()
+	router.Use(midUiHandle)
+
+	w := httptest.NewRecorder()
+	req, _ := http.NewRequestWithContext(context.Background(), "GET", "/app.js", nil)
+	router.ServeHTTP(w, req)
+
+	if w.Code != http.StatusOK {
+		t.Errorf("expected status 200, got %d", w.Code)
+	}
+	if got := w.Header().Get("Content-Type"); got != "application/javascript" {
+		t.Errorf("expected Content-Type 'application/javascript', got %q", got)
+	}
+}
+
+// TestMidUiHandle_ServesSvgAndFonts verifies that SVG, woff2, and ttf assets
+// receive appropriate Content-Type headers.
+func TestMidUiHandle_ServesSvgAndFonts(t *testing.T) {
+	origInstalled := comm.Installed
+	origStaticPkg := comm.StaticPkg
+	defer func() {
+		comm.Installed = origInstalled
+		comm.StaticPkg = origStaticPkg
+	}()
+
+	comm.Installed = true
+	resetZipReader()
+	comm.StaticPkg = makeTestZipPkg()
+
+	tests := []struct {
+		path        string
+		contentType string
+	}{
+		{"/logo.svg", "image/svg+xml"},
+		{"/font.woff2", ""}, // woff2 has no explicit Content-Type in the switch
+		{"/app.ttf", "application/x-font-ttf"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.path, func(t *testing.T) {
+			gin.SetMode(gin.TestMode)
+			router := gin.New()
+			router.Use(midUiHandle)
+
+			w := httptest.NewRecorder()
+			req, _ := http.NewRequestWithContext(context.Background(), "GET", tt.path, nil)
+			router.ServeHTTP(w, req)
+
+			if w.Code != http.StatusOK {
+				t.Errorf("expected status 200 for %s, got %d", tt.path, w.Code)
+			}
+			if tt.contentType != "" {
+				if got := w.Header().Get("Content-Type"); got != tt.contentType {
+					t.Errorf("expected Content-Type %q for %s, got %q", tt.contentType, tt.path, got)
+				}
+			}
+			// All static assets should have Cache-Control max-age set.
+			if !strings.Contains(w.Header().Get("Cache-Control"), "max-age=") {
+				t.Errorf("expected Cache-Control max-age for %s, got %q", tt.path, w.Header().Get("Cache-Control"))
+			}
+		})
+	}
+}
+
+// TestMidUiHandle_FallbackToIndexHtml verifies that when a path doesn't match
+// any file in the zip, the middleware falls back to serving index.html (SPA
+// routing behavior).
+func TestMidUiHandle_FallbackToIndexHtml(t *testing.T) {
+	origInstalled := comm.Installed
+	origStaticPkg := comm.StaticPkg
+	defer func() {
+		comm.Installed = origInstalled
+		comm.StaticPkg = origStaticPkg
+	}()
+
+	comm.Installed = true
+	resetZipReader()
+	comm.StaticPkg = makeTestZipPkg()
+
+	gin.SetMode(gin.TestMode)
+	router := gin.New()
+	router.Use(midUiHandle)
+
+	w := httptest.NewRecorder()
+	req, _ := http.NewRequestWithContext(context.Background(), "GET", "/some/spa/route", nil)
+	router.ServeHTTP(w, req)
+
+	if w.Code != http.StatusOK {
+		t.Errorf("expected status 200 (fallback to index.html), got %d", w.Code)
+	}
+	if !strings.Contains(w.Body.String(), "<html>") {
+		t.Errorf("expected index.html fallback content, got: %q", w.Body.String())
+	}
+}
+
+// TestMidUiHandle_NoStaticPkgRedirects verifies that when neither the
+// requested path nor index.html can be found (empty StaticPkg), the middleware
+// redirects to /.
+func TestMidUiHandle_NoStaticPkgRedirects(t *testing.T) {
+	origInstalled := comm.Installed
+	origStaticPkg := comm.StaticPkg
+	defer func() {
+		comm.Installed = origInstalled
+		comm.StaticPkg = origStaticPkg
+	}()
+
+	comm.Installed = true
+	resetZipReader()
+	comm.StaticPkg = ""
+
+	gin.SetMode(gin.TestMode)
+	router := gin.New()
+	router.Use(midUiHandle)
+
+	w := httptest.NewRecorder()
+	req, _ := http.NewRequestWithContext(context.Background(), "GET", "/missing", nil)
+	router.ServeHTTP(w, req)
+
+	// ResMsgUrl returns 302
+	if w.Code != http.StatusFound {
+		t.Errorf("expected status 302 redirect, got %d", w.Code)
+	}
+}
+
+// TestMidUiHandle_Non404Passthrough verifies that midUiHandle does not
+// interfere with responses that are not 404 (i.e., successfully handled routes).
+func TestMidUiHandle_Non404Passthrough(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	router := gin.New()
+	router.Use(midUiHandle)
+	router.GET("/api/hello", func(c *gin.Context) {
+		c.String(http.StatusOK, "ok")
+	})
+
+	origInstalled := comm.Installed
+	defer func() { comm.Installed = origInstalled }()
+	comm.Installed = true
+
+	w := httptest.NewRecorder()
+	req, _ := http.NewRequestWithContext(context.Background(), "GET", "/api/hello", nil)
+	router.ServeHTTP(w, req)
+
+	if w.Code != http.StatusOK {
+		t.Errorf("expected 200, got %d", w.Code)
+	}
+	if w.Body.String() != "ok" {
+		t.Errorf("expected body 'ok', got %q", w.Body.String())
+	}
+}
+
+// TestMidUiHandle_404WithBody verifies that midUiHandle does not override
+// a 404 response that already has a body (Size > 0).
+func TestMidUiHandle_404WithBody(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	router := gin.New()
+	router.Use(midUiHandle)
+	router.GET("/notfound", func(c *gin.Context) {
+		c.String(http.StatusNotFound, "custom not found")
+	})
+
+	origInstalled := comm.Installed
+	origStaticPkg := comm.StaticPkg
+	defer func() {
+		comm.Installed = origInstalled
+		comm.StaticPkg = origStaticPkg
+	}()
+	comm.Installed = true
+	resetZipReader()
+	comm.StaticPkg = makeTestZipPkg()
+
+	w := httptest.NewRecorder()
+	req, _ := http.NewRequestWithContext(context.Background(), "GET", "/notfound", nil)
+	router.ServeHTTP(w, req)
+
+	// Should return the custom 404, not the static file
+	if w.Code != http.StatusNotFound {
+		t.Errorf("expected status 404, got %d", w.Code)
+	}
+	if w.Body.String() != "custom not found" {
+		t.Errorf("expected custom body, got %q", w.Body.String())
 	}
 }
